@@ -10,7 +10,8 @@ body {
     serif;
 }
 .cover {
-  background: url(alps.webp) center/100% 100% no-repeat;
+  /* Keep the sun's left edge clear of the headline as the sides crop. */
+  background: url(alps.webp) 32% top / cover no-repeat;
   padding: 0 4.5vw;
   min-height: max(100svh, 58vw);
   display: flex;
