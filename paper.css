@@ -10,12 +10,42 @@ body {
     serif;
 }
 .cover {
+  position: relative;
   /* Frame the full illustration at its native aspect ratio. */
   background: url(alps.webp) center top / 100% auto no-repeat;
   padding: 0 4.5vw;
   min-height: calc(100vw * 992 / 1585);
   display: flex;
   flex-direction: column;
+}
+.alpine {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+.alpine svg {
+  width: 100%;
+  display: block;
+  overflow: hidden;
+}
+.alpine button {
+  position: absolute;
+  left: 21vw;
+  top: calc(3vw - 16px);
+  pointer-events: auto;
+  background: #fff6e8da;
+  border: 1px solid #49280750;
+  border-radius: 50%;
+  color: #563725;
+  width: 32px;
+  height: 32px;
+  font:
+    bold 13px Arial,
+    sans-serif;
+}
+.alpine button:hover {
+  text-decoration: none;
+  background: #fff6e8;
 }
 header,
 nav,
@@ -48,6 +78,12 @@ img {
 }
 nav {
   gap: 3vw;
+}
+@media (min-width: 851px) {
+  nav {
+    transform: translateY(-0.5vw);
+    font-size: min(1em, 1.8vw);
+  }
 }
 a,
 button {
@@ -276,6 +312,13 @@ footer {
   color: white;
 }
 @media (max-width: 850px) {
+  .alpine {
+    inset: 100% -5vw auto;
+  }
+  .alpine button {
+    top: 1vw;
+    left: 5vw;
+  }
   .cover {
     background: none;
     padding: 0 5vw 8vw;
