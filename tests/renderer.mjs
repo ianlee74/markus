@@ -105,9 +105,13 @@ try {
     assert.equal(await p.locator("select").count(), 0);
     await p.getByLabel("Spell check prose").click();
     await tab("Default editor").click();
-    await p
-      .getByRole("button", { name: "Open default apps settings" })
-      .waitFor();
+    if (process.platform === "darwin") {
+      await p.getByText(/In Finder, choose Get Info/).waitFor();
+    } else {
+      await p
+        .getByRole("button", { name: "Open default apps settings" })
+        .waitFor();
+    }
     await p.keyboard.press("End");
     await p.getByRole("tabpanel", { name: "Feedback" }).waitFor();
     await tab("Editor").click();
