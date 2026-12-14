@@ -1,17 +1,169 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' markasset:; style-src 'self' marktheme: 'unsafe-inline'; img-src 'self' data: markasset: marktheme:; font-src 'self' data: markasset: marktheme:; object-src 'none'; frame-src 'none'; base-uri 'none'"
-    />
+    <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" href="./mark.svg" />
-    <title>Markus</title>
+    <title>Markus — Markdown for Windows and macOS</title>
+    <meta
+      name="description"
+      content="Write technical posts in Markus with syntax highlighting, Markdown source editing, diagrams and math."
+    />
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="paper.css" />
+    <script defer src="paper.js"></script>
   </head>
-  <body style="margin: 0; background: #101624">
-    <div id="root"></div>
-    <script type="module" src="/src/app.tsx"></script>
+  <body>
+    <main>
+      <div class="cover">
+        <header>
+          <strong><img src="mark.svg" alt="" /> Markus</strong>
+          <nav>
+            <a href="#features">Features</a><a href="#themes">Themes</a
+            ><a href="https://github.com/ianlee74/markus">GitHub ↗</a>
+          </nav>
+        </header>
+        <div class="spread">
+          <div class="intro">
+            <h1>
+              Room to<br /><em>write<span>.</span></em>
+            </h1>
+            <p>A Markdown editor for prose and code on Windows and macOS.</p>
+            <a
+              class="cta"
+              href="https://github.com/ianlee74/markus/releases/latest"
+              >Download</a
+            >
+          </div>
+          <section id="editor" aria-label="Interactive Markus preview">
+            <div class="bar">
+              <strong><img src="mark.svg" alt="" /> Markus</strong>
+              <span>Elevation gain.md</span>
+              <button
+                id="toggle"
+                aria-pressed="false"
+                title="Toggle Markdown source"
+              >
+                &lt;/&gt; Source
+              </button>
+            </div>
+            <div
+              id="scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Scrollable sample post"
+            >
+              <article>
+                <h2>How far did we climb?</h2>
+                <p>
+                  Our hike through the Alps ended at the same hut where we
+                  started. The map says we gained zero meters. My legs disagree.
+                </p>
+                <p>
+                  To count every climb, add only the uphill steps between GPS
+                  readings.
+                </p>
+                <figure>
+                  <figcaption>Python <button>Copy</button></figcaption>
+                  <pre><code><b>from</b> itertools <b>import</b> pairwise
+
+<b>def</b> <i>ascent</i>(heights):
+    steps = pairwise(heights)
+    <b>return</b> <i>sum</i>(
+        b - a <b>for</b> a, b <b>in</b> steps
+        <b>if</b> b &gt; a
+    )</code></pre>
+                </figure>
+                <h3>A loop above the tree line</h3>
+                <p>
+                  We left the hut at 1,600 meters, climbed to a saddle at 1,850,
+                  then dropped to a lake at 1,720. One last push took us to the
+                  ridge at 2,010 before we descended to the hut.
+                </p>
+                <figure>
+                  <figcaption>Python <button>Copy</button></figcaption>
+                  <pre><code>route = [<u>1600</u>, <u>1850</u>, <u>1720</u>, <u>2010</u>, <u>1600</u>]
+<b>assert</b> ascent(route) == <u>540</u></code></pre>
+                </figure>
+                <p>
+                  The first climb adds 250 meters. The second adds 290. We
+                  climbed 540 meters in all, even though the difference between
+                  our highest and lowest points was only 410.
+                </p>
+                <h3>What happens on flat ground?</h3>
+                <p>
+                  In Python 3.10 and later, pairwise gives us each adjacent pair
+                  of readings. Equal readings contribute nothing, and a single
+                  reading gives us no pairs to add.
+                </p>
+                <figure>
+                  <figcaption>Python <button>Copy</button></figcaption>
+                  <pre><code><b>assert</b> ascent([<u>40</u>, <u>40</u>, <u>40</u>]) == <u>0</u>
+<b>assert</b> ascent([<u>40</u>]) == <u>0</u>
+<b>assert</b> ascent([<u>40</u>, <u>35</u>, <u>30</u>]) == <u>0</u></code></pre>
+                </figure>
+                <h3>When the GPS gets noisy</h3>
+                <p>
+                  At lunch, my watch recorded a one-meter climb and descent
+                  every few seconds. I was sitting on a rock. Our function
+                  counts each tiny rise, so a long break can look like a steep
+                  hill.
+                </p>
+                <p>
+                  Before trusting the total, plot the readings from a stationary
+                  minute. That gives you a feel for the noise your smoothing
+                  filter needs to handle.
+                </p>
+              </article>
+              <pre id="source" hidden></pre>
+            </div>
+            <button id="more">Scroll to read more ↓</button>
+          </section>
+        </div>
+      </div>
+      <section id="features">
+        <h2>From source to story<span>.</span></h2>
+        <div class="columns">
+          <div>
+            <h3>Write alongside code</h3>
+            <p>
+              Double-click a highlighted code block to edit it in CodeMirror.
+              Switch to Markdown source for precise control over the whole file.
+            </p>
+          </div>
+          <div>
+            <h3>Explain the details</h3>
+            <p>
+              Draw a flowchart with Mermaid or write equations with KaTeX. See
+              both rendered right in your document.
+            </p>
+          </div>
+          <div>
+            <h3>Share the result</h3>
+            <p>
+              Search across a folder of local notes, then export your finished
+              post as HTML or PDF.
+            </p>
+          </div>
+        </div>
+        <div id="themes">
+          <h3>Preview a theme</h3>
+          <div class="choices">
+            <button aria-pressed="true">Paper</button><button>Midnight</button
+            ><button>Sage</button><button>Graphite</button
+            ><button>Espresso</button>
+          </div>
+          <p>
+            Paper is exclusive to this preview. Markus includes four themes and
+            supports custom CSS and theme ZIPs.
+          </p>
+        </div>
+        <footer>
+          <a href="https://github.com/ianlee74/markus#readme">Documentation ↗</a
+          ><a href="https://github.com/ianlee74/markus/releases/latest"
+            >Latest release ↗</a
+          >
+        </footer>
+      </section>
+    </main>
   </body>
 </html>
