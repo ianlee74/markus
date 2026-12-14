@@ -19,6 +19,7 @@ try {
     const path = "/Trips/Trail planner.md",
       time = Date.now();
     window.markus = {
+      mac: navigator.platform.startsWith("Mac"),
       listen: (f) => (window.command = f),
       persist: (s) => {
         window.session = structuredClone(s);
@@ -75,7 +76,7 @@ try {
     await p.waitForSelector(".katex");
     await p.waitForSelector(".fence svg");
     await p.waitForSelector(".shiki");
-    await p.keyboard.press("Control+f");
+    await p.keyboard.press("ControlOrMeta+f");
     await p.fill("#find", "ridge");
     await p.press("#find", "Enter");
     await p.waitForSelector('.summary:has-text("3 matches")');
@@ -84,9 +85,11 @@ try {
       await p.screenshot({ path: process.env.MARKUS_SCREENSHOT });
     await p.keyboard.press("Escape");
     await p.click(".ProseMirror h1");
-    await p.keyboard.press("End");
+    await p.keyboard.press(
+      process.platform === "darwin" ? "Meta+ArrowRight" : "End",
+    );
     await p.keyboard.type(" updated");
-    await p.keyboard.press("Control+,");
+    await p.keyboard.press("ControlOrMeta+,");
     await p.getByRole("heading", { name: "Settings" }).waitFor();
     assert.equal(await p.locator('[role="dialog"]').count(), 0);
     assert.equal(await p.locator("section").isVisible(), false);
@@ -113,20 +116,22 @@ try {
     await p.waitForSelector(".ProseMirror:focus");
     await p.keyboard.type("!");
     assert.match(await p.locator(".ProseMirror h1").innerText(), /updated!$/);
-    await p.keyboard.press("Control+z");
+    await p.keyboard.press("ControlOrMeta+z");
     assert.doesNotMatch(await p.locator(".ProseMirror h1").innerText(), /!$/);
-    await p.keyboard.press("Control+Shift+z");
+    await p.keyboard.press("ControlOrMeta+Shift+z");
     await p.click('[title="Toggle Markdown"]');
     await p.waitForSelector(".cm-content");
     assert.match(await p.locator(".cm-content").innerText(), /updated/);
-    await p.keyboard.press("Control+End");
+    await p.keyboard.press(
+      process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End",
+    );
     await p.keyboard.type("Recovery");
     await p.waitForTimeout(1250);
     assert.match(
       await p.evaluate(() => window.session.docs[0].text),
       /Recovery/,
     );
-    await p.keyboard.press("Control+f");
+    await p.keyboard.press("ControlOrMeta+f");
     await p.fill("#find", "ridge");
     await p.press("#find", "Enter");
     await p.waitForSelector(".found");
@@ -153,7 +158,7 @@ try {
       await p.locator(".cm-content").innerText(),
       /Follow the ! to the lake/,
     );
-    await p.keyboard.press("Control+z");
+    await p.keyboard.press("ControlOrMeta+z");
     assert.match(
       await p.locator(".cm-content").innerText(),
       /Follow the ridge to the lake/,
@@ -163,7 +168,7 @@ try {
     await p.waitForSelector(".ProseMirror");
     assert.match(await p.locator(".ProseMirror").innerText(), /Recovery/);
     await p.evaluate(() => window.command("Close Folder"));
-    await p.keyboard.press("Control+f");
+    await p.keyboard.press("ControlOrMeta+f");
     await p.waitForSelector("main #find");
     await p.fill("#find", "updated");
     await p.press("#find", "Enter");
