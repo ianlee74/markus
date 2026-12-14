@@ -10,10 +10,10 @@ body {
     serif;
 }
 .cover {
-  /* Keep the sun's left edge clear of the headline as the sides crop. */
-  background: url(alps.webp) 32% top / cover no-repeat;
+  /* Frame the full illustration at its native aspect ratio. */
+  background: url(alps.webp) center top / 100% auto no-repeat;
   padding: 0 4.5vw;
-  min-height: max(100svh, 58vw);
+  min-height: calc(100vw * 992 / 1585);
   display: flex;
   flex-direction: column;
 }
@@ -72,7 +72,7 @@ button {
   gap: 3%;
   align-items: center;
   flex: 1;
-  padding: 3vw 0 9vw;
+  padding: 8vw 0;
 }
 h1,
 h2,
@@ -277,15 +277,9 @@ footer {
 }
 @media (max-width: 850px) {
   .cover {
-    background-image:
-      linear-gradient(#fff2dd 220px, transparent 330px), url(alps.webp);
-    background-size:
-      100% 100%,
-      auto calc(100% - 190px);
-    background-position:
-      center,
-      48% bottom;
-    padding: 0 5vw 20vw;
+    background: none;
+    padding: 0 5vw 8vw;
+    isolation: isolate;
   }
   header {
     padding: 24px 0;
@@ -300,7 +294,17 @@ footer {
   }
   .intro {
     text-align: center;
-    margin: 1em auto 2.25em;
+    margin: 1em auto 24vw;
+    position: relative;
+  }
+  .intro::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 100% -5vw auto;
+    aspect-ratio: 1585 / 992;
+    background: url(alps.webp) center top / 100% auto no-repeat;
+    mask-image: linear-gradient(transparent, black 7% 65%, transparent);
   }
   h1 {
     font-size: 13vw;
