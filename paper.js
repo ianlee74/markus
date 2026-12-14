@@ -9,7 +9,8 @@ source.textContent = Array.from(article.children, (element) => {
   if (element.matches("figure"))
     return "```python\n" + element.querySelector("code").textContent + "\n```";
   const prefix = { H2: "# ", H3: "## " };
-  return (prefix[element.tagName] || "") + element.textContent;
+  const prose = element.textContent.trim().replace(/\s+/g, " ");
+  return (prefix[element.tagName] || "") + prose;
 }).join("\n\n");
 
 toggle.onclick = () => {
