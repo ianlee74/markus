@@ -46,7 +46,7 @@ This is the existing in-app dialog (`.confirm`) with a text field added.
 - The field is filled in with the document's file name without its extension. For Untitled and What's New drafts it starts empty. The text is selected and the field has focus.
 - **Save** is the primary button. Enter does the same as Save, and Escape or a click outside does the same as **Cancel**.
 - An invalid name shows the error under the field, and the dialog stays open:
-  - `Template names can't be empty, start with a dot, or contain \ / : * ? " < > |.`
+  - `Template names can't be empty, start or end with a dot, or contain \ / : * ? " < > |.`
   - `Template names can be at most 100 characters.`
   - `That name is reserved by Windows.` for `CON`, `NUL`, `COM1` and similar names
 - The error clears as soon as the user types.

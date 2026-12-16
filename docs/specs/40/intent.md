@@ -15,6 +15,17 @@ Feature. Today New always opens an empty document (`fresh()` in `src/model.ts` r
 - Fill in date and time placeholders when the document is created.
 - Ship the two templates from the issue as starting content.
 
+## Affected areas
+- `desktop/main.ts` needs:
+  - a Save As Template entry and a way to pick a template from New in the File menu in `menus()`
+  - a templates path next to the `userData` themes path
+  - actions in `ipcMain.handle("action", …)` to read and save templates
+- `desktop/themes.ts` is the closest existing pattern for a user-content folder. The new code goes in a new `desktop/templates.ts`.
+- `src/app.tsx` needs the new commands in the menu command switch (`case "New"`), the template picker and the Save As Template flow.
+- `src/model.ts`: `fresh()` itself is unchanged. A document made from a template spreads `fresh()` and sets its text, and the placeholder filling lives in this file.
+- `tests/` needs new tests.
+- The spec found that `desktop/preload.ts`, the IPC bridge, and `desktop/files.ts` need **no change**. The generic `call` bridge carries the new actions, and the existing `atomic` and `read` are reused. The spec adds `src/confirm.tsx` for the name field and `README.md` for the user docs.
+
 ## Acceptance (from the intent)
 - New still gives a blank document by default, and the template choice is easy to reach.
 - On first use, the Dev Journal and AI Skill File templates are available with the content from the issue.

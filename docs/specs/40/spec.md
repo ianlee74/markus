@@ -46,7 +46,9 @@ The answers to the intent's open questions are the spec defaults recorded in `in
 - Path: `path.join(app.getPath("userData"), "templates")`, next to `themes`. `MARKUS_TEST_HOME` redirects it the same way.
 - **Seeding** (`seedTemplates(root)`): when `root` does **not** exist, create it and write `Dev Journal.md` and `AI Skill File.md` from string constants in `desktop/templates.ts`. When the folder already exists, write nothing, even if it is empty. A user who deletes a built-in template doesn't get it back. Seeding runs once in `app.whenReady()`, before the first menu build. If seeding fails (for example the disk is read-only), log it and carry on with an empty list.
 - The constants must be in TypeScript because `build.files` is `dist/**/*` and main is bundled by esbuild. Loose `.md` files would not ship.
-- Built-in content. Files end with a trailing newline. Line 4 of AI Skill File is the empty line that ends the frontmatter.
+- Built-in content, copied from the issue word for word apart from `# Tasks`. Each file ends with a newline. Trailing spaces count:
+  - `name: `, `description: `, the Dev Journal `- ` and the first `- [ ] ` each end with **one space**.
+  - The last `- [ ]` has no trailing space.
   - `Dev Journal.md`:
     ```markdown
     {{current date}} Dev Journal
@@ -87,7 +89,7 @@ The answers to the intent's open questions are the spec defaults recorded in `in
   - a leading `.`
   - a trailing `.` or space
   - Windows reserved device names (`con`, `prn`, `aux`, `nul`, `com1`–`com9`, `lpt1`–`lpt9`), ignoring case
-- The message is: `Template names can't be empty, start with a dot, or contain \ / : * ? " < > |.` A name over 100 characters gets `Template names can be at most 100 characters.` A reserved device name gets `That name is reserved by Windows.`
+- The message is: `Template names can't be empty, start or end with a dot, or contain \ / : * ? " < > |.` A name over 100 characters gets `Template names can be at most 100 characters.` A reserved device name gets `That name is reserved by Windows.`
 
 ### Reading a template (IPC `template`, file)
 - Main accepts only a `file` that exactly matches an entry from a fresh `listTemplates(templates)`. Anything else throws `Unknown template.` Template paths are **never** added to `allowed` or `roots`.
@@ -118,7 +120,7 @@ The answers to the intent's open questions are the spec defaults recorded in `in
 1. The in-app dialog opens with the title **Save as template** and a text field labelled **Template name**. The field is filled in with the current document's file name without its extension (`nameOf(d.path)`), or left empty for Untitled and What's New drafts. The buttons are **Cancel** and **Save** (primary). Enter submits the dialog and Escape cancels it.
 2. The renderer runs the same name check (a copy of the rule in `src/model.ts`, or `templateName` exported from there) so that it can show the error inside the dialog and keep it open. Main checks the name again and is the authority.
 3. `call("saveTemplate", name, d.text, false)`:
-   - If a template with that name already exists, main writes nothing and returns `{ exists: true }`. The comparison ignores case and covers any extension in `extensions`. The renderer then asks **Replace template "‹name›"?**, with the detail `The existing template will be overwritten.` and the buttons **Cancel** and **Replace** (danger). On Replace it calls again with `replace = true`. Main writes over the existing file, keeping its extension.
+   - If a template with that name already exists, main writes nothing and returns `{ exists: true }`. The comparison ignores case and covers any extension in `extensions`. The renderer then asks **Replace template "‹name›"?**, with the detail `The existing template will be overwritten.` and the buttons **Cancel** and **Replace** (danger). On Replace it calls again with `replace = true`. Main writes over the existing file, keeping its extension. If more than one file has that name (`Notes.md` and `Notes.txt`), it overwrites the `.md` file when there is one, and otherwise the first file in the sorted listing.
    - Otherwise main writes `‹name›.md` with `atomic()`, creating the folder with `mkdir -p` if it's missing.
    - On success, main rebuilds the menu and returns `{ file }`.
 4. The current document is **not** changed: its `path`, `base`, dirty state and title stay as they were. The text is saved as it stands, so any placeholders the user typed stay unexpanded.
@@ -180,6 +182,7 @@ The answers to the intent's open questions are the spec defaults recorded in `in
    - writes `‹name›.md`
    - returns `{ exists: true }` without writing when the name is taken, ignoring case
    - overwrites when `replace` is true, keeping the existing extension
+   - with `Notes.md` and `Notes.txt` both present, overwrites `Notes.md` and leaves `Notes.txt` alone
 6. `fillTemplate`, with a fixed local `new Date(2026, 0, 5, 9, 7)`:
    - `{{current date}}` → `2026-01-05`
    - `{{ Current  Local Time }}` → `09:07`
