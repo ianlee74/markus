@@ -18,6 +18,13 @@ import { atomic, restore, snapshot, read, scan } from "./files";
 import { scheduleChecks } from "./schedule";
 import { decide, pick, compose, RELEASES_URL, type Release } from "./notes";
 import { installTheme, listThemes, themeResponse } from "./themes";
+import {
+  listTemplates,
+  readTemplate,
+  saveTemplate,
+  seedTemplates,
+  type Template,
+} from "./templates";
 import { empty, extensions, type Session } from "../src/model";
 const mac = process.platform === "darwin";
 if (!app.isPackaged && process.env.MARKUS_TEST_HOME)
@@ -27,6 +34,7 @@ const versionFile = path.join(app.getPath("userData"), "version.json");
 const hadSession = fs.existsSync(recovery);
 let notesAsked = false;
 const themes = path.join(app.getPath("userData"), "themes");
+const templates = path.join(app.getPath("userData"), "templates");
 const allowed = new Set<string>(),
   roots = new Set<string>();
 const filters = [{ name: "Markdown and text", extensions }];
@@ -83,36 +91,61 @@ function assetBase(p: string) {
   assetRoots.set(id, dir);
   return "markasset://" + id + "/";
 }
-function menus() {
-  function group(label: string, items: string[]): Item {
-    return {
-      label,
-      submenu: items.map((line) => {
-        const [label, accelerator] = line.split("|");
-        return label === "-"
-          ? { type: "separator" }
-          : { label, accelerator, click: () => send(label) };
-      }),
-    };
+function openTemplates() {
+  fs.mkdirSync(templates, { recursive: true });
+  return shell.openPath(templates);
+}
+function refreshMenu() {
+  menus(listTemplates(templates));
+}
+function menus(list: Template[]) {
+  function entry(line: string): Item {
+    const [label, accelerator] = line.split("|");
+    return label === "-"
+      ? { type: "separator" }
+      : { label, accelerator, click: () => send(label) };
   }
+  function group(label: string, items: string[]): Item {
+    return { label, submenu: items.map(entry) };
+  }
+  const fromTemplate: Item[] = [
+    ...(list.length
+      ? list.map(
+          (t): Item => ({
+            // "&" marks a mnemonic on Windows and Linux; keep it literal.
+            label: mac ? t.name : t.name.replace(/&/g, "&&"),
+            click: () => send("New from Template", [t.file]),
+          }),
+        )
+      : [{ label: "No templates", enabled: false }]),
+    { type: "separator" },
+    { label: "Open Templates Folder", click: () => void openTemplates() },
+  ];
   const items: Item[] = [
-    group("File", [
-      "New|CmdOrCtrl+N",
-      "Open File…|CmdOrCtrl+O",
-      "Open Folder…|CmdOrCtrl+Shift+O",
-      "Close Folder",
-      "Show Hidden Files",
-      "-",
-      "Save|CmdOrCtrl+S",
-      "Save As…|CmdOrCtrl+Shift+S",
-      "Discard Changes",
-      "Close Document|CmdOrCtrl+W",
-      "-",
-      "Export HTML",
-      "Export PDF",
-      "Print|CmdOrCtrl+P",
-      "Quit|CmdOrCtrl+Q",
-    ]),
+    {
+      label: "File",
+      submenu: [
+        entry("New|CmdOrCtrl+N"),
+        { label: "New from Template", submenu: fromTemplate },
+        ...[
+          "Open File…|CmdOrCtrl+O",
+          "Open Folder…|CmdOrCtrl+Shift+O",
+          "Close Folder",
+          "Show Hidden Files",
+          "-",
+          "Save|CmdOrCtrl+S",
+          "Save As…|CmdOrCtrl+Shift+S",
+          "Save As Template…",
+          "Discard Changes",
+          "Close Document|CmdOrCtrl+W",
+          "-",
+          "Export HTML",
+          "Export PDF",
+          "Print|CmdOrCtrl+P",
+          "Quit|CmdOrCtrl+Q",
+        ].map(entry),
+      ],
+    },
     {
       label: "Edit",
       submenu: [
@@ -406,7 +439,16 @@ ipcMain.handle("action", async (ev, action: string, a, b, c) => {
     case "full":
       win.setFullScreen(!!a);
       return;
+    case "template":
+      return readTemplate(templates, a);
+    case "saveTemplate": {
+      if (typeof b !== "string") throw Error("Invalid template text.");
+      const r = saveTemplate(templates, a, b, c === true);
+      if ("file" in r) refreshMenu();
+      return r;
+    }
     case "menu":
+      refreshMenu();
       menu.popup({ window: win, x: 8, y: 44 });
       return;
     case "min":
@@ -529,7 +571,14 @@ else {
         { role: "selectAll" },
       ]).popup({ window: win });
     });
-    menus();
+    try {
+      seedTemplates(templates);
+    } catch (e) {
+      console.error(e);
+    }
+    refreshMenu();
+    // The macOS menu bar can't refresh on open; catch templates added in Finder.
+    if (mac) win.on("focus", refreshMenu);
     win.loadFile(path.join(__dirname, "../dist/index.html"));
     if (app.isPackaged) scheduleChecks(() => updates(false));
   });
