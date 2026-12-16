@@ -37,6 +37,10 @@ export function clampZoom(z: unknown): number {
   const n = typeof z === "number" && Number.isFinite(z) ? Math.round(z) : 0;
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, n));
 }
+/** CSS zoom factor for the document: 1.2 per step, like Chromium page zoom. */
+export function zoomScale(z: unknown): number {
+  return 1.2 ** clampZoom(z);
+}
 export const empty: Session = {
   docs: [],
   active: "",

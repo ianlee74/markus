@@ -11,7 +11,14 @@ import {
   dirty,
   row,
   clampZoom,
+  zoomScale,
 } from "../src/model.ts";
+test("zoomScale maps zoom steps to a 1.2× CSS factor", () => {
+  assert.equal(zoomScale(0), 1);
+  assert.ok(Math.abs(zoomScale(1) - 1.2) < 1e-9);
+  assert.equal(zoomScale(9), zoomScale(4));
+  assert.equal(zoomScale("x"), 1);
+});
 test("zoom is clamped, defaults to 0 and survives a snapshot", (t) => {
   assert.equal(clampZoom(undefined), 0);
   assert.equal(clampZoom("2"), 0);

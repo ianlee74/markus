@@ -17,11 +17,11 @@ Use the menu in the upper left to open a file or folder. The sidebar shows the c
 | Search | Ctrl+F | ⌘F |
 | Full screen | F11 | F11 |
 | Settings | Ctrl+, | ⌘, |
-| Zoom in | Ctrl+= or Ctrl+wheel up | ⌘= or ⌘+wheel up |
-| Zoom out | Ctrl+- or Ctrl+wheel down | ⌘- or ⌘+wheel down |
+| Zoom in | Ctrl+= or Ctrl+wheel up over the document | ⌘= or ⌘+wheel up over the document |
+| Zoom out | Ctrl+- or Ctrl+wheel down over the document | ⌘- or ⌘+wheel down over the document |
 | Reset zoom | Ctrl+0 | ⌘0 |
 
-Markus remembers the zoom level between sessions.
+Zoom changes the size of the document only; the title bar, sidebar and Settings stay the same size. Printing and exporting always use 100%. Markus remembers the zoom level between sessions.
 
 Move the pointer to the top edge to reveal controls in full screen. Type a query and press Enter to search. Each pill counts occurrences in both the filename and the document source. The rendered editor highlights visible matches, so switch to source to find markup. Escape clears search.
 

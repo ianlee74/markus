@@ -13,6 +13,16 @@ fs.writeFileSync(file, original);
 fs.writeFileSync(path.join(dir, "Ridge.md"), "ridge ridge");
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 const env = { ...process.env, MARKUS_TEST_HOME: home };
+const zoomLevel = (app) =>
+  app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].webContents.getZoomLevel(),
+  );
+const docZoom = (p) =>
+  p.evaluate(() =>
+    parseFloat(
+      getComputedStyle(document.querySelector("#source, #write")).zoom,
+    ),
+  );
 async function launch(args, run) {
   const start = performance.now();
   const app = await electron.launch({
@@ -80,25 +90,29 @@ await launch([dir], async (p, app) => {
     JSON.parse(fs.readFileSync(path.join(home, "recovery.json"), "utf8")).zoom,
     2,
   );
-  assert.equal(
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].webContents.getZoomLevel(),
-    ),
-    2,
+  // Zoom (#38) scales the document with CSS only; page zoom stays at 0.
+  assert.equal(await zoomLevel(app), 0);
+  assert.ok(Math.abs((await docZoom(p)) - 1.44) < 0.01);
+  // A page zoom left over from older versions is cleared on load.
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].webContents.setZoomLevel(2),
   );
+  assert.equal(await zoomLevel(app), 2);
+  await p.reload();
+  await p.waitForSelector(".cm-content, .ProseMirror");
+  await p.waitForTimeout(300);
+  assert.equal(await zoomLevel(app), 0);
 });
 await launch([], async (p, app) => {
   assert.equal(await p.locator("html").getAttribute("data-theme"), "Paper");
   await p.waitForSelector(".cm-content");
   assert.match(await p.locator(".cm-content").innerText(), /Recovery/);
-  const zoomLevel = () =>
-    app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].webContents.getZoomLevel(),
-    );
-  assert.equal(await zoomLevel(), 2);
+  assert.equal(await zoomLevel(app), 0);
+  assert.ok(Math.abs((await docZoom(p)) - 1.44) < 0.01);
   await p.keyboard.press(mod + "+0");
   await p.waitForTimeout(100);
-  assert.equal(await zoomLevel(), 0);
+  assert.equal(await docZoom(p), 1);
+  assert.equal(await zoomLevel(app), 0);
   await p.keyboard.press(mod + "+s");
   await p.waitForTimeout(350);
   assert.match(fs.readFileSync(file, "utf8"), /Recovery/);
