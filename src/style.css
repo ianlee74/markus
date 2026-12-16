@@ -331,7 +331,7 @@ footer {
   max-width: max(75%, min(100%, 640px));
   margin: 0 auto;
   padding: clamp(28px, 4vw, 66px) clamp(16px, 2.5vw, 40px) 100px;
-  font: 19px/1.65 var(--serif);
+  font: 19px/1.35 var(--serif);
   overflow-wrap: anywhere;
 }
 .ProseMirror {
@@ -359,7 +359,22 @@ footer {
   font-size: 1.8em;
 }
 #write p {
-  margin: 0.7em 0;
+  margin: 0.6em 0;
+}
+#write ul,
+#write ol {
+  margin: 0.6em 0;
+}
+#write li > p {
+  margin: 0;
+}
+#write li > * + *,
+#write li > * + p {
+  margin-top: 0.3em;
+}
+#write li > ul,
+#write li > ol {
+  margin: 0;
 }
 #write a {
   color: var(--accent);
@@ -390,8 +405,12 @@ footer {
 }
 #write code {
   font:
-    0.85em/1.65 Consolas,
+    0.85em Consolas,
     monospace;
+  line-height: inherit;
+}
+#write pre code {
+  line-height: 1.5;
 }
 #write .fence {
   border: 1px solid var(--line);
