@@ -779,6 +779,36 @@ section[hidden] {
   margin: 0 0 18px;
   color: var(--muted);
 }
+.confirm .field {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 18px;
+}
+.confirm .field label {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.confirm .field input {
+  background: var(--bar);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.confirm .field input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+.confirm .field input[aria-invalid="true"] {
+  border-color: #b72536;
+}
+.confirm .field .error {
+  margin: 0;
+  color: #b72536;
+  font-size: 0.9em;
+}
 .confirm .actions {
   display: flex;
   justify-content: flex-end;
@@ -811,7 +841,8 @@ section[hidden] {
 }
 @media (forced-colors: active) {
   .confirm,
-  .confirm button {
+  .confirm button,
+  .confirm .field input {
     border: 1px solid CanvasText;
   }
 }

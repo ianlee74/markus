@@ -29,6 +29,24 @@ To remove an entry from the sidebar, hover it and click ×, or focus it and pres
 
 The rendered editor uses Milkdown and ProseMirror for common Markdown and GitHub-style extensions. Mermaid, KaTeX and Shiki load as needed. Double-click a formula, diagram or code block to edit its Markdown in CodeMirror. YAML frontmatter at the top of a file appears as a Frontmatter card and is kept as written; double-click it to edit in source view. Editing in rendered view can normalize whitespace and Markdown delimiters. For exact source formatting or MDX, use source view. Markus does not execute JSX. Pasted images are saved in an adjacent assets directory after the document has a file location.
 
+### Document templates
+
+Choose **File → New from Template** to start a new document from a template. **New** (Ctrl+N / ⌘N) still opens a blank document. A document made from a template is a new Untitled draft, so saving it asks where to put it and never changes the template.
+
+Markus keeps document templates as ordinary `.md`, `.markdown` or `.txt` files in the `templates` folder of its application data directory. **File → New from Template → Open Templates Folder** opens it. Any file you put there appears in the menu, named after the file. The first time you run Markus, it adds **Dev Journal** and **AI Skill File**. You can edit or delete them, and a deleted one doesn't come back.
+
+Choose **File → Save As Template…** to save the current document as a template under a name you choose. If a template with that name already exists, Markus asks before replacing it. The document you are editing stays as it is.
+
+These placeholders are replaced, in local time, when a document is created from a template:
+
+| Placeholder | Example |
+| --- | --- |
+| `{{current date}}` | 2026-12-16 |
+| `{{current local time}}` | 14:05 |
+| `{{current datetime}}` | 2026-12-16 14:05 |
+
+Any other text in braces stays as written.
+
 ## Recovery and saving
 
 A dot beside the filename means there are unsaved changes. Typing updates a recovery snapshot after one second of inactivity by default. Closing the window preserves the session, including unnamed drafts. Closing an individual edited document asks in the app whether to Save, Discard or Cancel. When the current document has unsaved changes, a save icon appears in the title bar; click it (or press Ctrl+S / ⌘S) to save; a new document asks where to save. In the sidebar, documents with unsaved changes show their own save icon. Use Save As to write a copy under a new name. If the original changes externally, clean documents reload and edited documents retain their local version with a conflict notice.
@@ -41,7 +59,7 @@ The recovery file is ordinary unencrypted JSON in the application data directory
 
 Choose Midnight, Sage, Paper, Graphite or Espresso in Settings. Paper pairs a warm ivory background with dark ink and rust accents. Midnight is the default. The folded M keeps its graphite colors across all themes.
 
-Use **Settings → Import theme ZIP** to install a trusted package without extracting it. The importer is compatible with Typora templates that use standard document elements and `#write`. For a package containing `young-dark.css`, `young-light.css` and a shared `young-fonts/` folder, both Young Dark and Young Light appear in the Theme selector. A wrapping repository folder is fine. Settings also accepts individual CSS files.
+Use **Settings → Import theme ZIP** to install a trusted package without extracting it. The importer is compatible with Typora themes that use standard document elements and `#write`. For a package containing `young-dark.css`, `young-light.css` and a shared `young-fonts/` folder, both Young Dark and Young Light appear in the Theme selector. A wrapping repository folder is fine. Settings also accepts individual CSS files.
 
 Markus stores packages under `themes/<archive hash>/` in its application data directory. The shallowest CSS files become theme choices. Nested stylesheets, fonts, images and license notices retain their relative paths. Reimporting an identical archive reuses the installed copy. The ZIP and expanded files are each limited to 128 MiB, with at most 2,000 entries. App-specific selectors and remote assets may require adjustments.
 

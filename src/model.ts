@@ -114,6 +114,42 @@ export function fresh(): Doc {
   };
 }
 export const dirty = (d: Doc) => d.text !== d.base;
+const pad = (n: number) => String(n).padStart(2, "0");
+/** Fill the date and time placeholders of a document template, in local time. */
+export function fillTemplate(text: string, now: Date) {
+  const date =
+    now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+  const time = pad(now.getHours()) + ":" + pad(now.getMinutes());
+  return text.replace(
+    /\{\{\s*(current\s+date|current\s+local\s+time|current\s+datetime)\s*\}\}/gi,
+    (_, key: string) => {
+      const k = key.toLowerCase().replace(/\s+/g, " ");
+      return k === "current date"
+        ? date
+        : k === "current local time"
+          ? time
+          : date + " " + time;
+    },
+  );
+}
+/** Check a document template name; returns it trimmed or throws a readable Error. */
+export function templateName(input: string) {
+  const name = String(input ?? "").trim();
+  if (name.length > 100)
+    throw Error("Template names can be at most 100 characters.");
+  if (
+    !name ||
+    /[\\/:*?"<>|\x00-\x1f\x7f]/.test(name) ||
+    name.startsWith(".") ||
+    /[. ]$/.test(name)
+  )
+    throw Error(
+      'Template names can\'t be empty, start or end with a dot, or contain \\ / : * ? " < > |.',
+    );
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name))
+    throw Error("That name is reserved by Windows.");
+  return name;
+}
 export function reconcile(d: Doc, disk: string | null): Doc {
   if (disk === d.base) return { ...d, conflict: false };
   if (disk === null || dirty(d)) return { ...d, conflict: true };

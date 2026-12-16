@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
-import { confirm, ConfirmDialog, isAsking } from "./confirm";
+import { confirm, prompt, ConfirmDialog, isAsking } from "./confirm";
 import {
   Menu,
   ArrowLeft,
@@ -24,6 +24,8 @@ import {
 import {
   dirty,
   fresh,
+  fillTemplate,
+  templateName,
   nameOf,
   row,
   empty,
@@ -415,6 +417,58 @@ async function exportDoc(cmd: string) {
     "</body></html>";
   await call("export", cmd, title(current()), html);
 }
+// Electron wraps errors thrown in main; show only the readable message.
+const reason = (e: unknown) =>
+  (e instanceof Error ? e.message : String(e)).replace(
+    /^Error invoking remote method '[^']*': (?:Error: )?/,
+    "",
+  );
+async function newFromTemplate(file: string) {
+  let text: string;
+  try {
+    text = fillTemplate(await call("template", file), new Date());
+  } catch (e) {
+    return fail(reason(e));
+  }
+  s.docs.push({ ...fresh(), text, base: "" });
+  select(s.docs.at(-1)!);
+  s.hidden = false;
+  full(false);
+}
+async function saveAsTemplate(d: Doc) {
+  const name = await prompt({
+    title: "Save as template",
+    buttons: [{ label: "Cancel" }, { label: "Save", kind: "primary" }],
+    input: {
+      label: "Template name",
+      value: d.path ? nameOf(d.path).replace(/\.[^.]*$/, "") : "",
+      validate: (v) => {
+        try {
+          templateName(v);
+          return "";
+        } catch (e) {
+          return e instanceof Error ? e.message : String(e);
+        }
+      },
+    },
+  });
+  if (name === null) return;
+  const text = d.text;
+  try {
+    const r = await call("saveTemplate", name, text, false);
+    if (r?.exists) {
+      const choice = await confirm({
+        title: `Replace template "${name}"?`,
+        detail: "The existing template will be overwritten.",
+        buttons: [{ label: "Cancel" }, { label: "Replace", kind: "danger" }],
+      });
+      if (choice !== 1) return;
+      await call("saveTemplate", name, text, true);
+    }
+  } catch (e) {
+    fail(reason(e));
+  }
+}
 function backToEditor() {
   settings = false;
   draw();
@@ -430,7 +484,16 @@ async function command(cmd: string, args: string[] = []) {
   const d = current();
   if (settings) {
     if (cmd === "Close Document") return backToEditor();
-    if (["files", "folder", "Open File…", "Open Folder…", "New"].includes(cmd))
+    if (
+      [
+        "files",
+        "folder",
+        "Open File…",
+        "Open Folder…",
+        "New",
+        "New from Template",
+      ].includes(cmd)
+    )
       backToEditor();
     else if (
       tasks[cmd] ||
@@ -443,6 +506,7 @@ async function command(cmd: string, args: string[] = []) {
         "Sidebar",
         "Discard Changes",
         "Show Hidden Files",
+        "Save As Template…",
       ].includes(cmd)
     )
       return;
@@ -462,6 +526,8 @@ async function command(cmd: string, args: string[] = []) {
       s.hidden = false;
       full(false);
       break;
+    case "New from Template":
+      return newFromTemplate(args[0]);
     case "Open File…":
       return open(await call("pick", "files"));
     case "Open Folder…":
@@ -483,6 +549,8 @@ async function command(cmd: string, args: string[] = []) {
     case "Save":
     case "Save As…":
       return save(cmd !== "Save");
+    case "Save As Template…":
+      return saveAsTemplate(d);
     case "Find":
       return find();
     case "Toggle Markdown":
