@@ -48,10 +48,6 @@ try {
             })),
           };
         if (a === "export") window.exported = payload;
-        if (a === "zoom") {
-          (window.zooms ||= []).push(b);
-          return b;
-        }
         if (a === "start")
           return {
             s: window.session ||
@@ -99,18 +95,148 @@ try {
     await p.waitForSelector(".katex");
     await p.waitForSelector(".fence svg");
     await p.waitForSelector(".shiki");
-    let savedZoom;
     {
-      const lastZoom = () => p.evaluate(() => window.zooms.at(-1));
+      // Zoom (#38) scales only the document (#write / #source) with CSS zoom;
+      // Electron page zoom is never used, so the chrome keeps its size.
       // Persisting is debounced; wait for the saved session instead of sleeping.
-      savedZoom = (z) =>
+      const savedZoom = (z) =>
         p.waitForFunction((z) => window.session?.zoom === z, z);
+      const docZoom = () =>
+        p.evaluate(() => {
+          const el = document.querySelector("#write, #source");
+          return parseFloat(getComputedStyle(el).zoom);
+        });
+      const near = (a, b, tol, why) =>
+        assert.ok(Math.abs(a - b) <= tol, `${why}: ${a} vs ${b}`);
+      const boxes = () =>
+        p.evaluate(() => ({
+          header: document.querySelector("header").getBoundingClientRect()
+            .height,
+          aside: document.querySelector("aside").getBoundingClientRect().width,
+          para: [...document.querySelectorAll("#write p")]
+            .find((e) => e.textContent.includes("Follow the ridge"))
+            .getBoundingClientRect().height,
+        }));
+      const setZoom = async (z) => {
+        await p.keyboard.press("ControlOrMeta+0");
+        await savedZoom(0);
+        for (let i = 0; i < Math.abs(z); i++)
+          await p.keyboard.press(z > 0 ? "ControlOrMeta+=" : "ControlOrMeta+-");
+        await savedZoom(z);
+      };
+      // Click 1px inside the left edge of "lake" and type, in either view.
+      const clickLake = async (raw) => {
+        const pt = await p.evaluate((raw) => {
+          const root = document.querySelector(raw ? ".cm-content" : "#write");
+          const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          let n;
+          while ((n = walk.nextNode()))
+            if (n.data.includes("to the lake.")) break;
+          n.parentElement.scrollIntoView({ block: "center" });
+          const i = n.data.indexOf("lake.");
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + 4);
+          const b = r.getBoundingClientRect();
+          return { x: b.left + 1, y: b.top + b.height / 2 };
+        }, raw);
+        await p.mouse.click(pt.x, pt.y);
+        await p.keyboard.type("Q");
+        const text = await p
+          .locator(raw ? ".cm-content" : ".ProseMirror")
+          .innerText();
+        await p.keyboard.press("ControlOrMeta+z");
+        return text;
+      };
+      assert.equal(await docZoom(), 1);
+      const before = await boxes();
+      const settingsHeading = async () => {
+        await p.keyboard.press("ControlOrMeta+,");
+        const h = await p
+          .getByRole("heading", { name: "Settings" })
+          .evaluate((el) => el.getBoundingClientRect().height);
+        return h;
+      };
+      const heading0 = await settingsHeading();
+      await p.keyboard.press("Escape");
+      await p.waitForSelector(".ProseMirror");
+      // Only the document grows.
       await p.keyboard.press("ControlOrMeta+=");
-      assert.equal(await lastZoom(), 1);
-      await savedZoom(1);
-      assert.equal(await p.evaluate(() => window.session.zoom), 1);
-      await p.keyboard.press("ControlOrMeta+0");
-      assert.equal(await lastZoom(), 0);
+      await p.keyboard.press("ControlOrMeta+=");
+      await savedZoom(2);
+      near(await docZoom(), 1.44, 0.01, "#write zoom at +2");
+      const after = await boxes();
+      near(after.para / before.para, 1.44, 0.072, "paragraph grows");
+      near(after.header, before.header, 0.5, "header unchanged");
+      near(after.aside, before.aside, 0.5, "aside unchanged");
+      // Raw view shares the zoom and still fills the article.
+      const lineHeight = () =>
+        p.evaluate(
+          () => document.querySelector(".cm-line").getBoundingClientRect().height,
+        );
+      await p.click('[title="Toggle Markdown"]');
+      await p.waitForSelector(".cm-content");
+      const rawZoomed = await lineHeight();
+      near(await docZoom(), 1.44, 0.01, "#source zoom at +2");
+      near(
+        await p.evaluate(
+          () => document.querySelector("#source").getBoundingClientRect().height,
+        ),
+        await p.evaluate(() => document.querySelector("article").clientHeight),
+        1,
+        "#source fills article",
+      );
+      near(
+        await p.evaluate(
+          () => document.querySelector("header").getBoundingClientRect().height,
+        ),
+        before.header,
+        0.5,
+        "header unchanged in raw view",
+      );
+      await setZoom(0);
+      assert.ok(rawZoomed > (await lineHeight()), "raw line grows with zoom");
+      // Caret placement stays accurate under zoom in both views.
+      for (const z of [4, -3]) {
+        await setZoom(z);
+        assert.match(await clickLake(true), /Qlake/, `raw click at ${z}`);
+      }
+      await p.click('[title="Toggle Markdown"]');
+      await p.waitForSelector(".ProseMirror");
+      for (const z of [4, -3]) {
+        await setZoom(z);
+        assert.match(await clickLake(false), /Qlake/, `rich click at ${z}`);
+      }
+      await p.waitForFunction(
+        () => !window.session.docs[0].text.includes("Qlake"),
+      );
+      // The #19 column keeps its share of the window when zoomed in.
+      const columnRatio = () =>
+        p.evaluate(() => {
+          const a = document.querySelector("article");
+          const cs = getComputedStyle(a);
+          const inner =
+            a.clientWidth -
+            parseFloat(cs.paddingLeft) -
+            parseFloat(cs.paddingRight);
+          return document.getElementById("write").getBoundingClientRect()
+            .width / inner;
+        });
+      for (const z of [2, 4]) {
+        await setZoom(z);
+        for (const width of [1200, 1600]) {
+          await p.setViewportSize({ width, height: 780 });
+          near(await columnRatio(), 0.75, 0.01, `column at ${z}, ${width}px`);
+          assert.ok(
+            await p
+              .locator("article")
+              .evaluate((el) => el.scrollWidth <= el.clientWidth),
+            `no horizontal scroll at ${z}, ${width}px`,
+          );
+        }
+      }
+      await p.setViewportSize({ width: 1200, height: 780 });
+      await setZoom(0);
       const scroller = () =>
         p.evaluate(() => {
           const pm = document.querySelector(".ProseMirror");
@@ -118,40 +244,78 @@ try {
           while (el && el.scrollHeight <= el.clientHeight) el = el.parentElement;
           return el ? el.scrollTop : 0;
         });
+      const centre = async (sel) => {
+        const b = await p.locator(sel).first().boundingBox();
+        return [b.x + b.width / 2, b.y + b.height / 2];
+      };
+      const ctrlWheel = async (sel, ...deltas) => {
+        await p.mouse.move(...(await centre(sel)));
+        await p.keyboard.down("Control");
+        for (const d of deltas) await p.mouse.wheel(0, d);
+        await p.keyboard.up("Control");
+        await p.waitForTimeout(100);
+      };
       const top = await scroller();
-      await p.mouse.move(600, 400);
-      await p.keyboard.down("Control");
-      await p.mouse.wheel(0, 100);
-      await p.keyboard.up("Control");
-      await p.waitForTimeout(100);
-      assert.equal(await lastZoom(), -1, "wheel down zooms out");
+      await ctrlWheel("article", 100);
       assert.equal(await scroller(), top, "ctrl+wheel must not scroll");
       await savedZoom(-1);
-    }
-    {
-      const lastZoom = () => p.evaluate(() => window.zooms.at(-1));
-      assert.equal(await p.evaluate(() => window.session.zoom), -1);
-      await p.keyboard.down("Control");
-      await p.mouse.wheel(0, -100);
-      await p.mouse.wheel(0, -100);
-      await p.keyboard.up("Control");
-      await p.waitForTimeout(100);
-      assert.equal(await lastZoom(), 1);
-      await p.keyboard.press("ControlOrMeta+0");
-      assert.equal(await lastZoom(), 0);
-      for (let i = 0; i < 3; i++) await p.keyboard.press("ControlOrMeta+=");
-      await savedZoom(3);
+      near(await docZoom(), 1 / 1.2, 0.01, "wheel down zooms out");
+      await ctrlWheel("article", -100, -100);
+      await savedZoom(1);
+      // Ctrl+wheel outside the document does nothing.
+      for (const sel of ["aside", "header"]) {
+        await ctrlWheel(sel, -100, -100, 100, 100, 100);
+        assert.equal(await p.evaluate(() => window.session.zoom), 1, sel);
+        near(await docZoom(), 1.2, 0.01, sel + " wheel leaves zoom");
+      }
+      // Export and print always render at 100%.
+      await p.evaluate(() => window.command("Export HTML"));
+      await p.waitForFunction(() => window.exported);
+      const body = (await p.evaluate(() => window.exported)).split("<body>")[1];
+      assert.doesNotMatch(body, /--zoom|zoom:/);
+      assert.doesNotMatch(body, /<div id="write"[^>]*style=/);
+      await p.evaluate(() => (window.exported = undefined));
+      await p.emulateMedia({ media: "print" });
+      assert.equal(
+        await p.evaluate(
+          () => getComputedStyle(document.querySelector("#write")).zoom,
+        ),
+        "1",
+      );
+      assert.equal(
+        await p.evaluate(
+          () => getComputedStyle(document.querySelector("#write")).maxWidth,
+        ),
+        "none",
+      );
+      await p.emulateMedia({ media: null });
+      near(await docZoom(), 1.2, 0.01, "screen zoom back after print");
+      const noZoomCall = async () =>
+        assert.ok(
+          !(await p.evaluate(() => window.log)).includes("zoom"),
+          "zoom never reaches Electron",
+        );
+      await noZoomCall();
+      // Restore after reload.
+      await setZoom(3);
       await p.reload();
       await p.waitForSelector(".ProseMirror");
-      assert.equal(await p.evaluate(() => window.zooms[0]), 3);
-      await p.keyboard.press("ControlOrMeta+,");
+      near(await docZoom(), 1.728, 0.01, "zoom restored on start");
+      // Settings stays unscaled; shortcuts still change the document zoom.
+      near(await settingsHeading(), heading0, 0.5, "settings heading unscaled");
       await p.keyboard.press("ControlOrMeta+-");
-      assert.equal(await lastZoom(), 2);
+      await savedZoom(2);
+      const heading2 = await p
+        .getByRole("heading", { name: "Settings" })
+        .evaluate((el) => el.getBoundingClientRect().height);
+      near(heading2, heading0, 0.5, "settings heading after zoom");
       await p.keyboard.press("Escape");
       await p.waitForSelector(".ProseMirror");
+      near(await docZoom(), 1.44, 0.01, "new zoom shown on return");
       await p.keyboard.press("ControlOrMeta+0");
-      assert.equal(await lastZoom(), 0);
       await savedZoom(0);
+      assert.equal(await docZoom(), 1);
+      await noZoomCall();
     }
     {
       const body =

@@ -432,6 +432,17 @@ footer {
     16px/1.7 Consolas,
     monospace;
 }
+/* Zoom scales the document only; --zoom is set on <article>, so it stays out
+   of the exported #write clone and leaves the header and sidebar alone. */
+article > #write,
+article > #source {
+  zoom: var(--zoom, 1);
+}
+/* zoom multiplies the 640px floor of the #19 column but not its
+   percentages, so divide it back out to keep the column's share. */
+article > #write {
+  max-width: max(75%, min(100%, calc(640px / var(--zoom, 1))));
+}
 .cm-editor .cm-content {
   padding: 22px 12px;
   caret-color: var(--accent);
@@ -652,6 +663,11 @@ section[hidden] {
   .fence,
   table {
     break-inside: avoid;
+  }
+  article > #write,
+  article > #source {
+    zoom: 1 !important;
+    max-width: none;
   }
   * {
     print-color-adjust: exact;

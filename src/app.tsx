@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { confirm, ConfirmDialog, isAsking } from "./confirm";
 import {
   Menu,
@@ -28,6 +28,7 @@ import {
   row,
   empty,
   clampZoom,
+  zoomScale,
   reconcile,
   type Session,
   type Doc,
@@ -530,7 +531,6 @@ async function command(cmd: string, args: string[] = []) {
 }
 function zoom(level: number) {
   s.zoom = clampZoom(level);
-  void call("zoom", s.zoom);
   changed();
 }
 window.addEventListener(
@@ -595,8 +595,14 @@ window.addEventListener(
   "wheel",
   (e) => {
     if (!ready || !(e.ctrlKey || (api.mac && e.metaKey))) return;
+    // Always swallow the gesture so Chromium never page-zooms or scrolls,
+    // but only zoom when the pointer is over the document.
     e.preventDefault();
     e.stopPropagation();
+    if (settings || !(e.target as Element | null)?.closest?.("article")) {
+      wheelAcc = 0;
+      return;
+    }
     const px =
       e.deltaMode === 1
         ? e.deltaY * 40
@@ -973,7 +979,9 @@ function App() {
               <button onClick={() => void discard(d)}>Reload from disk</button>
             </div>
           )}
-          <article>
+          <article
+            style={{ "--zoom": String(zoomScale(s.zoom)) } as CSSProperties}
+          >
             <Editor key={[d.id, d.path, d.raw, version].join("|")} doc={d} />
           </article>
           {!dirty(d) && !d.path && !d.text && (
@@ -1030,7 +1038,6 @@ async function start() {
   s = { ...empty, ...data.s };
   if (!Array.isArray(s.hide)) s.hide = [];
   s.zoom = clampZoom(s.zoom);
-  void call("zoom", s.zoom);
   themes = data.themes ?? [];
   update = !!data.update;
   if (s.theme.startsWith("zip-") && !themes.some((t) => t.id === s.theme))
