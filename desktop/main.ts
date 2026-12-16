@@ -91,9 +91,14 @@ function assetBase(p: string) {
   assetRoots.set(id, dir);
   return "markasset://" + id + "/";
 }
-function openTemplates() {
-  fs.mkdirSync(templates, { recursive: true });
-  return shell.openPath(templates);
+async function openTemplates() {
+  try {
+    fs.mkdirSync(templates, { recursive: true });
+    const problem = await shell.openPath(templates);
+    if (problem) console.error(problem);
+  } catch (e) {
+    console.error(e);
+  }
 }
 function refreshMenu() {
   menus(listTemplates(templates));

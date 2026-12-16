@@ -417,12 +417,18 @@ async function exportDoc(cmd: string) {
     "</body></html>";
   await call("export", cmd, title(current()), html);
 }
+// Electron wraps errors thrown in main; show only the readable message.
+const reason = (e: unknown) =>
+  (e instanceof Error ? e.message : String(e)).replace(
+    /^Error invoking remote method '[^']*': (?:Error: )?/,
+    "",
+  );
 async function newFromTemplate(file: string) {
   let text: string;
   try {
     text = fillTemplate(await call("template", file), new Date());
   } catch (e) {
-    return fail(e instanceof Error ? e.message : e);
+    return fail(reason(e));
   }
   s.docs.push({ ...fresh(), text, base: "" });
   select(s.docs.at(-1)!);
@@ -460,7 +466,7 @@ async function saveAsTemplate(d: Doc) {
       await call("saveTemplate", name, text, true);
     }
   } catch (e) {
-    fail(e instanceof Error ? e.message : e);
+    fail(reason(e));
   }
 }
 function backToEditor() {

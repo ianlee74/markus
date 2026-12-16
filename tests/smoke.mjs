@@ -115,6 +115,29 @@ fs.rmSync(path.join(templates, "Dev Journal.md"));
 await launch([], async (p, app) => {
   assert.ok(!fs.existsSync(path.join(templates, "Dev Journal.md")));
   assert.ok(fs.existsSync(path.join(templates, "AI Skill File.md")));
+  const menuSend = (args) =>
+    app.evaluate(({ BrowserWindow }, args) => {
+      BrowserWindow.getAllWindows()[0].webContents.send(
+        "command",
+        "New from Template",
+        args,
+      );
+    }, args);
+  await menuSend(["Gone.md"]);
+  assert.equal(
+    await p.locator(".notice").evaluate((el) => el.firstChild.textContent),
+    "Unknown template.",
+  );
+  await p.click(".notice button");
+  await menuSend(["AI Skill File.md"]);
+  await p.locator(".filename b").waitFor();
+  await p.locator(".filename", { hasText: "Untitled" }).waitFor();
+  await p.locator("text={Insert Skill Name}").first().waitFor();
+  await p.keyboard.press(mod + "+w");
+  await p.waitForSelector("dialog.confirm[open]");
+  await p.click("dialog.confirm button.danger");
+  await p.waitForSelector("dialog.confirm", { state: "detached" });
+  await p.locator(".file").filter({ hasText: "Trail planner" }).click();
   assert.equal(await p.locator("html").getAttribute("data-theme"), "Paper");
   await p.waitForSelector(".cm-content");
   assert.match(await p.locator(".cm-content").innerText(), /Recovery/);
