@@ -210,6 +210,32 @@ try {
       await p.waitForFunction(
         () => !window.session.docs[0].text.includes("Qlake"),
       );
+      // The #19 column keeps its share of the window when zoomed in.
+      const columnRatio = () =>
+        p.evaluate(() => {
+          const a = document.querySelector("article");
+          const cs = getComputedStyle(a);
+          const inner =
+            a.clientWidth -
+            parseFloat(cs.paddingLeft) -
+            parseFloat(cs.paddingRight);
+          return document.getElementById("write").getBoundingClientRect()
+            .width / inner;
+        });
+      for (const z of [2, 4]) {
+        await setZoom(z);
+        for (const width of [1200, 1600]) {
+          await p.setViewportSize({ width, height: 780 });
+          near(await columnRatio(), 0.75, 0.01, `column at ${z}, ${width}px`);
+          assert.ok(
+            await p
+              .locator("article")
+              .evaluate((el) => el.scrollWidth <= el.clientWidth),
+            `no horizontal scroll at ${z}, ${width}px`,
+          );
+        }
+      }
+      await p.setViewportSize({ width: 1200, height: 780 });
       await setZoom(0);
       const scroller = () =>
         p.evaluate(() => {
@@ -255,6 +281,12 @@ try {
           () => getComputedStyle(document.querySelector("#write")).zoom,
         ),
         "1",
+      );
+      assert.equal(
+        await p.evaluate(
+          () => getComputedStyle(document.querySelector("#write")).maxWidth,
+        ),
+        "none",
       );
       await p.emulateMedia({ media: null });
       near(await docZoom(), 1.2, 0.01, "screen zoom back after print");
