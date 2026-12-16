@@ -1004,16 +1004,8 @@ try {
         ["Trail planner", doc, false],
         ["Trail planner", doc, true],
       ]);
-      const first = await t.evaluate(() => {
-        const d = window.session.docs[0];
-        return { path: d.path, dirty: d.text !== d.base, n: window.session.docs.length };
-      });
-      assert.deepEqual(first, {
-        path: "/Trips/Trail planner.md",
-        dirty: false,
-        n: 1,
-      });
       assert.equal(await t.locator(".filename b").count(), 0);
+      assert.equal(await t.locator(".filename").innerText(), "Trail planner.md");
       // An invalid name keeps the dialog open; Cancel saves nothing.
       await t.evaluate(() => void window.command("Save As Template…"));
       await t.waitForSelector("dialog.confirm[open]");
@@ -1047,6 +1039,14 @@ try {
           d = s.docs.find((x) => x.id === s.active);
         return { path: d.path, text: d.text, base: d.base };
       });
+      // The document saved as a template kept its path and baseline.
+      assert.deepEqual(
+        await t.evaluate(() => {
+          const d = window.session.docs[0];
+          return { path: d.path, text: d.text, base: d.base };
+        }),
+        { path: "/Trips/Trail planner.md", text: doc, base: doc },
+      );
       assert.equal(made.path, "");
       assert.equal(made.base, "");
       assert.ok(made.text.startsWith(today + " Dev Journal"), made.text);
