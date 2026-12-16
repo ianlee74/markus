@@ -317,6 +317,38 @@ try {
       assert.equal(await docZoom(), 1);
       await noZoomCall();
     }
+    // #42: the issue's Markdown plus tasks, inline code, a two-paragraph
+    // item and a nested list, opened as its own file so the shared fixture
+    // text is never touched.
+    const spacing = [
+      "# Header 1",
+      "",
+      "## Header 2",
+      "",
+      "### Header 3",
+      ...Array(4).fill("- This is an unordered list."),
+      "",
+      ...Array(5).fill("1. This is an ordered list."),
+      "",
+      ...Array(5).fill("This is just some free text.  "),
+      "",
+      "- [ ] todo",
+      "- [x] done",
+      "",
+      "A `b` c",
+      "",
+      "Plain line.",
+      "",
+      "- First paragraph",
+      "",
+      "  Second paragraph",
+      "",
+      "Between lists.",
+      "",
+      "- Parent",
+      "  - Child",
+      "",
+    ].join("\n");
     {
       const body =
         "Setext title\n============\n\n* one\n* two\n\nSome __bold__ text\n\n## Second\n\n| a | b |\n|---|---|\n| 1 | 2 |";
@@ -324,6 +356,7 @@ try {
         "/Trips/Messy.md": body,
         "/Trips/MessyCrlf.md": "﻿" + body.replace(/\n/g, "\r\n"),
         "/Trips/Tasks.md": "# Tasks\n\n- [ ] task\n",
+        "/Trips/Spacing.md": spacing,
       };
       await p.evaluate((f) => (window.fixtures = f), messy);
       const clean = async (path, why) => {
@@ -415,6 +448,101 @@ try {
       await discard();
       await p.evaluate(() => window.command("Close Document"));
       await p.waitForTimeout(100);
+      {
+        // #42: the formatted view is single-spaced like a document.
+        const path = "/Trips/Spacing.md";
+        await p.evaluate((x) => window.command("files", [x]), path);
+        await p.waitForSelector(".ProseMirror li[data-item-type=task]");
+        await p.waitForTimeout(1250);
+        await clean(path, "spacing open");
+        const m = await p.evaluate(() => {
+          const w = document.getElementById("write");
+          const cs = getComputedStyle(w);
+          const r = (e) => e.getBoundingClientRect();
+          const list = (s) =>
+            [...w.querySelectorAll("ul, ol")].find((l) =>
+              l.textContent.includes(s),
+            );
+          const para = (s) =>
+            [...w.querySelectorAll("p")].find(
+              (e) => e.textContent.trim() === s,
+            );
+          const ul = list("unordered"),
+            ol = list("an ordered list"),
+            free = [...w.querySelectorAll("p")].find((e) =>
+              e.textContent.startsWith("This is just"),
+            );
+          const two = list("Second paragraph").querySelector("li");
+          return {
+            lh: parseFloat(cs.lineHeight),
+            fs: parseFloat(cs.fontSize),
+            ulTops: [...ul.children].map((li) => r(li).top),
+            olTops: [...ol.children].map((li) => r(li).top),
+            liP: [...w.querySelectorAll("li > p:first-child")].map((e) => {
+              const s = getComputedStyle(e);
+              return s.marginTop + " " + s.marginBottom;
+            }),
+            free: r(free).height,
+            ulOl: r(ol).top - r(ul).bottom,
+            olFree: r(free).top - r(ol).bottom,
+            tasks: [...w.querySelectorAll("li[data-item-type=task]")].map(
+              (li) => r(li).top - r(li.querySelector("p")).top,
+            ),
+            code: r(para("A b c")).height,
+            plain: r(para("Plain line.")).height,
+            nested: getComputedStyle(list("Child").querySelector("li > ul"))
+              .marginTop,
+            second: parseFloat(
+              getComputedStyle(two.querySelectorAll(":scope > p")[1])
+                .marginTop,
+            ),
+          };
+        });
+        const near = (a, b, tol, why) =>
+          assert.ok(Math.abs(a - b) <= tol, `${why}: ${a} vs ${b}`);
+        near(m.lh / m.fs, 1.35, 0.01, "base line height");
+        assert.equal(m.ulTops.length, 4);
+        assert.equal(m.olTops.length, 5);
+        for (const [tops, why] of [
+          [m.ulTops, "bullet"],
+          [m.olTops, "ordered"],
+        ])
+          for (let i = 1; i < tops.length; i++)
+            near(tops[i] - tops[i - 1], m.lh, 1, `tight ${why} item ${i}`);
+        assert.ok(m.liP.length >= 9);
+        for (const s of m.liP) assert.equal(s, "0px 0px", "li > p margin");
+        near(m.free, 5 * m.lh, 2, "hard breaks single-spaced");
+        for (const [gap, why] of [
+          [m.ulOl, "bullet to ordered"],
+          [m.olFree, "ordered to paragraph"],
+        ])
+          assert.ok(gap > 0 && gap <= m.fs, `${why} gap ${gap}`);
+        assert.equal(m.tasks.length, 2);
+        for (const d of m.tasks) near(d, 0, 1, "task checkbox aligned");
+        near(m.code, m.plain, 1, "inline code line height");
+        assert.equal(m.nested, "0px", "nested list margin");
+        near(m.second, 0.3 * m.fs, 0.1, "second paragraph in item");
+        // Styling only: the Markdown is untouched by the round trip.
+        await p.click('[title="Toggle Markdown"]');
+        await p.waitForSelector(".cm-content");
+        await p.waitForTimeout(1250);
+        await clean(path, "spacing to source");
+        assert.equal(
+          await p.evaluate(
+            (x) => window.session.docs.find((d) => d.path === x).text,
+            path,
+          ),
+          spacing,
+        );
+        assert.equal(
+          (await p.locator(".cm-line").allTextContents()).join("\n"),
+          spacing,
+        );
+        await p.keyboard.press("ControlOrMeta+/");
+        await p.waitForSelector(".ProseMirror");
+        await p.evaluate(() => window.command("Close Document"));
+        await p.waitForTimeout(100);
+      }
       await p.evaluate(() => (window.fixtures = undefined));
     }
     assert.match(await p.locator(".frontmatter").innerText(), /description/);
@@ -620,6 +748,7 @@ try {
     const html = await p.evaluate(() => window.exported);
     assert.match(html, /Recovery/);
     assert.match(html, /Plan a day hike/);
+    assert.match(html, /#write li > p/);
     assert.doesNotMatch(html.split("<body>")[1], /contenteditable="true"/);
     await p.keyboard.press("F11");
     await p.waitForSelector(".shell.full");
@@ -642,7 +771,7 @@ try {
     await p.route("**/sample-*.css", (route) =>
       route.fulfill({
         contentType: "text/css",
-        body: ":root { --bg-color: #dedee0; --text-color: #4b4b4e; } #write { max-width:680px }",
+        body: ":root { --bg-color: #dedee0; --text-color: #4b4b4e; } #write { max-width:680px } #write { line-height: 1.8 }",
       }),
     );
     await p.click('[title^="Settings"]');
@@ -654,6 +783,16 @@ try {
     );
     assert.equal(await p.locator("select").inputValue(), "zip-Light");
     assert.equal(await p.locator('option[value^="zip-"]').count(), 2);
+    // #42: a zip theme's own line height wins over the default.
+    assert.ok(
+      Math.abs(
+        (await p.evaluate(() => {
+          const cs = getComputedStyle(document.getElementById("write"));
+          return parseFloat(cs.lineHeight) / parseFloat(cs.fontSize);
+        })) - 1.8,
+      ) <= 0.01,
+      "zip theme line height",
+    );
     await p.selectOption("select", "Midnight");
     await p.waitForSelector('link[href^="/sample-"]', { state: "detached" });
     assert.equal(await p.locator('header [title="Save"]').count(), 0);
