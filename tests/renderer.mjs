@@ -916,6 +916,167 @@ try {
       await n.waitForFunction(() => window.session.docs.some((d) => d.notes));
       await n.close();
     }
+    {
+      // Document templates (#40), on a clean page with template stubs.
+      const t = await browser.newPage({ viewport: { width: 1200, height: 780 } });
+      t.on("pageerror", console.error);
+      t.setDefaultTimeout(5000);
+      await t.addInitScript(() => {
+        const text = "# Trail planner\n\nFollow the ridge.\n";
+        window.templateCalls = [];
+        window.markus = {
+          mac: navigator.platform.startsWith("Mac"),
+          listen: (f) => (window.command = f),
+          persist: (s) => {
+            window.session = structuredClone(s);
+            return "";
+          },
+          call: async (a, b, c, d) => {
+            (window.log ||= []).push(a);
+            if (a === "start")
+              return {
+                s: {
+                  docs: [
+                    {
+                      id: "1",
+                      path: "/Trips/Trail planner.md",
+                      time: 1,
+                      text,
+                      base: text,
+                      raw: false,
+                    },
+                  ],
+                  active: "1",
+                  root: "",
+                },
+                files: [],
+              };
+            if (a === "template") {
+              if (window.templateFail) throw Error("Unknown template.");
+              return "{{current date}} Dev Journal\n\n# Tasks\n- \n";
+            }
+            if (a === "saveTemplate") {
+              window.templateCalls.push([b, c, d]);
+              return window.templateCalls.length === 1
+                ? { exists: true }
+                : { file: b + ".md" };
+            }
+            if (a === "save") {
+              (window.saved ||= []).push({ path: b.path, as: c });
+              return { path: "/Trips/Journal.md", time: 2 };
+            }
+            if (a === "scan") return [];
+            if (a === "read") return { text, time: 1 };
+            if (a === "base") return "markasset://test/";
+          },
+        };
+      });
+      await t.goto(server.resolvedUrls.local[0]);
+      await t.waitForSelector(".ProseMirror");
+      const calls = () => t.evaluate(() => window.templateCalls);
+      // Save As Template…: prefilled name, replace prompt, document unchanged.
+      await t.evaluate(() => void window.command("Save As Template…"));
+      await t.waitForSelector("dialog.confirm[open]");
+      assert.equal(
+        await t.locator("dialog.confirm h2").innerText(),
+        "Save as template",
+      );
+      const field = t.getByLabel("Template name");
+      assert.equal(await field.inputValue(), "Trail planner");
+      assert.equal(
+        await t.evaluate(() => document.activeElement?.id),
+        "confirm-input",
+      );
+      await t.click("dialog.confirm button.primary");
+      await t.waitForSelector(
+        'dialog.confirm h2:has-text("Replace template \\"Trail planner\\"?")',
+      );
+      assert.equal(await field.count(), 0);
+      assert.match(
+        await t.locator("dialog.confirm p").innerText(),
+        /The existing template will be overwritten\./,
+      );
+      await t.click("dialog.confirm button.danger");
+      await t.waitForSelector("dialog.confirm", { state: "detached" });
+      await t.waitForFunction(() => window.templateCalls.length === 2);
+      const doc = "# Trail planner\n\nFollow the ridge.\n";
+      assert.deepEqual(await calls(), [
+        ["Trail planner", doc, false],
+        ["Trail planner", doc, true],
+      ]);
+      const first = await t.evaluate(() => {
+        const d = window.session.docs[0];
+        return { path: d.path, dirty: d.text !== d.base, n: window.session.docs.length };
+      });
+      assert.deepEqual(first, {
+        path: "/Trips/Trail planner.md",
+        dirty: false,
+        n: 1,
+      });
+      assert.equal(await t.locator(".filename b").count(), 0);
+      // An invalid name keeps the dialog open; Cancel saves nothing.
+      await t.evaluate(() => void window.command("Save As Template…"));
+      await t.waitForSelector("dialog.confirm[open]");
+      await field.fill("a/b");
+      await field.press("Enter");
+      await t
+        .locator("dialog.confirm .error")
+        .filter({ hasText: "Template names can't be empty" })
+        .waitFor();
+      assert.equal(await t.locator("dialog.confirm[open]").count(), 1);
+      await field.fill("CON");
+      assert.equal(await t.locator("dialog.confirm .error").count(), 0);
+      await t.click("dialog.confirm button.primary");
+      await t
+        .locator("dialog.confirm .error")
+        .filter({ hasText: "That name is reserved by Windows." })
+        .waitFor();
+      await t.click("dialog.confirm button >> nth=0");
+      await t.waitForSelector("dialog.confirm", { state: "detached" });
+      assert.equal((await calls()).length, 2);
+      // New from Template opens a dirty Untitled draft with the date filled in.
+      const today = await t.evaluate(() => {
+        const d = new Date(),
+          p = (n) => String(n).padStart(2, "0");
+        return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+      });
+      await t.evaluate(() => window.command("New from Template", ["Dev Journal.md"]));
+      await t.waitForFunction(() => window.session?.docs.length === 2);
+      const made = await t.evaluate(() => {
+        const s = window.session,
+          d = s.docs.find((x) => x.id === s.active);
+        return { path: d.path, text: d.text, base: d.base };
+      });
+      assert.equal(made.path, "");
+      assert.equal(made.base, "");
+      assert.ok(made.text.startsWith(today + " Dev Journal"), made.text);
+      assert.match(made.text, /# Tasks/);
+      assert.doesNotMatch(made.text, /\{\{/);
+      assert.match(await t.locator(".filename").innerText(), /Untitled 1/);
+      await t.locator(".filename b").waitFor();
+      await t.keyboard.press("ControlOrMeta+s");
+      await t.waitForFunction(() => window.saved?.length === 1);
+      assert.deepEqual(await t.evaluate(() => window.saved[0]), {
+        path: "",
+        as: false,
+      });
+      // A failed read shows the notice and creates nothing.
+      await t.evaluate(() => (window.templateFail = true));
+      await t.evaluate(() => window.command("New from Template", ["Gone.md"]));
+      await t.locator(".notice", { hasText: "Unknown template." }).waitFor();
+      assert.equal(await t.evaluate(() => window.session.docs.length), 2);
+      // Ctrl+N still opens a blank document.
+      await t.keyboard.press("ControlOrMeta+n");
+      await t.waitForFunction(() => window.session.docs.length === 3);
+      assert.equal(
+        await t.evaluate(() => {
+          const s = window.session;
+          return s.docs.find((x) => x.id === s.active).text;
+        }),
+        "",
+      );
+      await t.close();
+    }
     console.log("Renderer passed");
   } catch (e) {
     console.log((await p.locator("body").innerText()).slice(0, 600));

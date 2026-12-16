@@ -103,7 +103,18 @@ await launch([dir], async (p, app) => {
   await p.waitForTimeout(300);
   assert.equal(await zoomLevel(app), 0);
 });
+// Document templates (#40) are seeded once into a missing folder.
+const templates = path.join(home, "templates");
+for (const f of ["Dev Journal.md", "AI Skill File.md"])
+  assert.ok(fs.existsSync(path.join(templates, f)), f);
+assert.match(
+  fs.readFileSync(path.join(templates, "Dev Journal.md"), "utf8"),
+  /^\{\{current date\}\} Dev Journal\n\n# Tasks\n/,
+);
+fs.rmSync(path.join(templates, "Dev Journal.md"));
 await launch([], async (p, app) => {
+  assert.ok(!fs.existsSync(path.join(templates, "Dev Journal.md")));
+  assert.ok(fs.existsSync(path.join(templates, "AI Skill File.md")));
   assert.equal(await p.locator("html").getAttribute("data-theme"), "Paper");
   await p.waitForSelector(".cm-content");
   assert.match(await p.locator(".cm-content").innerText(), /Recovery/);
