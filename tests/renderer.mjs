@@ -543,6 +543,156 @@ try {
         await p.evaluate(() => window.command("Close Document"));
         await p.waitForTimeout(100);
       }
+      {
+        // #44: raw-view line numbers sit level with their lines.
+        const five = "one\ntwo\nthree\nfour\nfive";
+        const long = "Wrap me. ".repeat(60).trim();
+        const numbered = {
+          "/Trips/Five.md": five,
+          "/Trips/FiveCrlf.md": five.replace(/\n/g, "\r\n"),
+          "/Trips/Trailing.md": five + "\n",
+          "/Trips/Long.md": "one\n" + long + "\nthree\nfour\nfive",
+        };
+        await p.evaluate((f) => (window.fixtures = f), numbered);
+        const before = await p.evaluate(() => ({
+          lines: window.session.lines,
+          wrap: window.session.wrap,
+          zoom: window.session.zoom,
+        }));
+        const setting = async (key, cmd, want) => {
+          if ((await p.evaluate((k) => window.session[k], key)) !== want)
+            await p.evaluate((c) => window.command(c), cmd);
+          await p.waitForFunction(
+            ([k, v]) => window.session?.[k] === v,
+            [key, want],
+          );
+        };
+        const zoomTo = async (z) => {
+          await p.evaluate(() => window.command("Reset Zoom"));
+          for (let i = 0; i < Math.abs(z); i++)
+            await p.evaluate(
+              (c) => window.command(c),
+              z > 0 ? "Zoom In" : "Zoom Out",
+            );
+          await p.waitForFunction((z) => window.session?.zoom === z, z);
+        };
+        // The first gutter element is CodeMirror's hidden width spacer.
+        const numbersShown = () =>
+          p.waitForSelector(".cm-lineNumbers .cm-gutterElement", {
+            state: "attached",
+          });
+        const gutter = () =>
+          p.evaluate(() => {
+            const r = (e) => e.getBoundingClientRect();
+            const nums = [
+              ...document.querySelectorAll(
+                ".cm-lineNumbers .cm-gutterElement",
+              ),
+            ]
+              .filter(
+                (e) =>
+                  /^\d+$/.test(e.textContent) &&
+                  getComputedStyle(e).visibility !== "hidden",
+              )
+              .map((e) => ({ n: +e.textContent, top: r(e).top }));
+            const lines = [...document.querySelectorAll(".cm-line")].map(
+              (e) => ({ top: r(e).top, height: r(e).height }),
+            );
+            const g = document.querySelector(".cm-gutters");
+            return {
+              nums,
+              lines,
+              gutters: g ? r(g).height : 0,
+              scroller: r(document.querySelector(".cm-scroller")).height,
+              lh: parseFloat(
+                getComputedStyle(document.querySelector(".cm-content"))
+                  .lineHeight,
+              ),
+            };
+          });
+        const aligned = (g, why, tol = 1) => {
+          assert.ok(g.lines.length > 0, why + " lines");
+          assert.equal(g.nums.length, g.lines.length, why + " number count");
+          assert.equal(g.nums.at(-1).n, g.lines.length, why + " last number");
+          g.lines.forEach((l, i) => {
+            const n = g.nums.find((x) => x.n === i + 1);
+            assert.ok(n, `${why} number ${i + 1}`);
+            assert.ok(
+              Math.abs(n.top - l.top) <= tol,
+              `${why} line ${i + 1}: number ${n.top} vs line ${l.top}`,
+            );
+          });
+        };
+        const openRaw = async (path) => {
+          await p.evaluate((x) => window.command("files", [x]), path);
+          await p.waitForSelector(".ProseMirror");
+          await p.click('[title="Toggle Markdown"]');
+          await p.waitForSelector(".cm-content");
+          await numbersShown();
+          await p.waitForTimeout(100);
+        };
+        const close = async () => {
+          await p.keyboard.press("ControlOrMeta+/");
+          await p.waitForSelector(".ProseMirror");
+          await p.evaluate(() => window.command("Close Document"));
+          await p.waitForTimeout(100);
+        };
+        await setting("lines", "Line Numbers", true);
+        await setting("wrap", "Word Wrap", false);
+        await zoomTo(0);
+        // 1, 2: first line and every line aligned, nothing extra.
+        await openRaw("/Trips/Five.md");
+        let g = await gutter();
+        assert.equal(g.lines.length, 5);
+        aligned(g, "LF");
+        // 6: zoom +2 keeps the alignment.
+        await zoomTo(2);
+        await p.waitForTimeout(100);
+        aligned(await gutter(), "zoom +2", 2);
+        await zoomTo(0);
+        // 7: toggling numbers off and on rebuilds an aligned gutter.
+        await setting("lines", "Line Numbers", false);
+        await p.locator(".cm-lineNumbers").waitFor({ state: "detached" });
+        assert.equal(await p.locator(".cm-lineNumbers").count(), 0);
+        await setting("lines", "Line Numbers", true);
+        await numbersShown();
+        await p.waitForTimeout(100);
+        aligned(await gutter(), "toggled");
+        // 8: the gutter column still fills the editor height.
+        g = await gutter();
+        assert.ok(
+          g.gutters >= g.scroller - 1,
+          `gutter height ${g.gutters} vs scroller ${g.scroller}`,
+        );
+        await close();
+        // 3: CRLF matches LF.
+        await openRaw("/Trips/FiveCrlf.md");
+        g = await gutter();
+        assert.equal(g.lines.length, 5);
+        aligned(g, "CRLF");
+        await close();
+        // 4: a trailing newline adds one real, numbered empty line.
+        await openRaw("/Trips/Trailing.md");
+        g = await gutter();
+        assert.equal(g.lines.length, 6);
+        assert.equal(
+          (await p.locator(".cm-line").allTextContents()).at(-1),
+          "",
+        );
+        aligned(g, "trailing newline");
+        await close();
+        // 5: with wrap on, a wrapped line's number sits on its first row.
+        await setting("wrap", "Word Wrap", true);
+        await openRaw("/Trips/Long.md");
+        g = await gutter();
+        assert.equal(g.lines.length, 5);
+        assert.ok(g.lines[1].height > 1.5 * g.lh, "long line wraps");
+        aligned(g, "wrap on");
+        await close();
+        await setting("wrap", "Word Wrap", before.wrap);
+        await setting("lines", "Line Numbers", before.lines);
+        await zoomTo(before.zoom);
+      }
       await p.evaluate(() => (window.fixtures = undefined));
     }
     assert.match(await p.locator(".frontmatter").innerText(), /description/);

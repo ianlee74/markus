@@ -467,7 +467,6 @@ article > #write {
   caret-color: var(--accent);
 }
 .cm-editor .cm-gutters {
-  padding-top: 22px;
   background: var(--panel);
   color: var(--muted);
   border: 0;
