@@ -56,6 +56,15 @@ export function mount(parent: HTMLElement, o: Options): Controller {
     ],
   });
   view.focus();
+  function insert(s: string) {
+    const sel = view.state.selection.main;
+    view.dispatch(
+      view.state.replaceSelection(
+        s.replace("…", () => view.state.sliceDoc(sel.from, sel.to) || "text"),
+      ),
+    );
+    view.focus();
+  }
   return {
     focus: () => view.focus(),
     configure({ lines, wrap }) {
@@ -68,14 +77,11 @@ export function mount(parent: HTMLElement, o: Options): Controller {
     },
     destroy: () => view.destroy(),
     ready: async () => {},
-    insert(s) {
-      const sel = view.state.selection.main;
-      view.dispatch(
-        view.state.replaceSelection(
-          s.replace("…", () => view.state.sliceDoc(sel.from, sel.to) || "text"),
-        ),
-      );
-      view.focus();
+    insert,
+    insertAt(s, x, y) {
+      const pos = view.posAtCoords({ x, y });
+      if (pos != null) view.dispatch({ selection: { anchor: pos } });
+      insert(s);
     },
     search(q, step) {
       view.dispatch({ effects: set.of(q) });

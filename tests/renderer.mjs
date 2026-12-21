@@ -1366,6 +1366,213 @@ try {
       );
       await t.close();
     }
+    {
+      // Images (#46): paste, drop and Insert → Image, on a clean page.
+      const im = await browser.newPage({ viewport: { width: 1200, height: 780 } });
+      im.on("pageerror", console.error);
+      im.setDefaultTimeout(5000);
+      await im.addInitScript(() => {
+        const text =
+          "# Trail planner\n\nFollow the ridge to the lake.\n\nSecond paragraph here.\n";
+        window.images = [];
+        window.picks = [];
+        window.markus = {
+          mac: navigator.platform.startsWith("Mac"),
+          listen: (f) => (window.command = f),
+          persist: (s) => {
+            window.session = structuredClone(s);
+            return "";
+          },
+          call: async (a, b, c, d) => {
+            (window.log ||= []).push(a);
+            if (a === "start")
+              return {
+                s: {
+                  docs: [
+                    {
+                      id: "1",
+                      path: "/Trips/Trail planner.md",
+                      time: 1,
+                      text,
+                      base: text,
+                      raw: false,
+                    },
+                  ],
+                  active: "1",
+                  root: "",
+                },
+                files: [],
+              };
+            if (a === "image") {
+              window.images.push({
+                path: b,
+                bytes: Array.from(new Uint8Array(c)),
+                name: d,
+              });
+              return d
+                ? { src: "assets/" + d.replace(/ /g, "-"), alt: d.replace(/\.[^.]*$/, "") }
+                : { src: "assets/image-20261221-093005.png", alt: "Image" };
+            }
+            if (a === "pickImage") {
+              window.picks.push(b);
+              return [
+                { src: "assets/one.png", alt: "one" },
+                { src: "assets/two.gif", alt: "two" },
+              ];
+            }
+            if (a === "save") {
+              (window.saved ||= []).push(b.path);
+              if (window.cancelSave) return;
+              return { path: "/Trips/Saved.md", time: 2 };
+            }
+            if (a === "scan") return [];
+            if (a === "read") return { text, time: 1 };
+            if (a === "base") return "markasset://test/";
+          },
+        };
+      });
+      await im.goto(server.resolvedUrls.local[0]);
+      await im.waitForSelector(".ProseMirror");
+      const docText = () =>
+        im.evaluate(() => {
+          const s = window.session;
+          return s?.docs.find((x) => x.id === s.active).text ?? "";
+        });
+      const waitText = (re) =>
+        im
+          .waitForFunction((src) => {
+            const s = window.session;
+            const d = s?.docs.find((x) => x.id === s.active);
+            return d && new RegExp(src).test(d.text);
+          }, re.source)
+          .catch(async (e) => {
+            console.log(JSON.stringify(await docText()));
+            throw e;
+          });
+      // Paste a file event into the editor (focused element gets the event).
+      const paste = (files, plain) =>
+        im.evaluate(
+          ([files, plain]) => {
+            const dt = new DataTransfer();
+            for (const f of files)
+              dt.items.add(new File([new Uint8Array(f.bytes)], f.name, { type: f.type }));
+            if (plain) dt.setData("text/plain", plain);
+            (document.activeElement || document.body).dispatchEvent(
+              new ClipboardEvent("paste", {
+                clipboardData: dt,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          },
+          [files, plain],
+        );
+      await im.click(".ProseMirror h1");
+      await im.keyboard.press("End");
+      // An image file keeps its name and bytes.
+      await paste([{ name: "lake view.jpg", type: "image/jpeg", bytes: [1, 2, 3] }]);
+      await im.waitForFunction(() => window.images.length === 1);
+      assert.deepEqual(await im.evaluate(() => window.images[0]), {
+        path: "/Trips/Trail planner.md",
+        bytes: [1, 2, 3],
+        name: "lake view.jpg",
+      });
+      await waitText(/!\[lake view\]\(assets\/lake-view\.jpg\)/);
+      // A raw clipboard bitmap (Chromium's "image.png") is sent with no name.
+      await paste([{ name: "image.png", type: "image/png", bytes: [9, 8, 7] }]);
+      await im.waitForFunction(() => window.images.length === 2);
+      assert.equal(await im.evaluate(() => window.images[1].name), "");
+      assert.deepEqual(await im.evaluate(() => window.images[1].bytes), [9, 8, 7]);
+      await waitText(/!\[Image\]\(assets\/image-20261221-093005\.png\)/);
+      // Plain text pastes as usual, with no image call.
+      await paste([], "plainpasted");
+      await waitText(/plainpasted/);
+      assert.equal(await im.evaluate(() => window.images.length), 2);
+      // Dropping an image file inserts it where it lands.
+      const pt = await im.evaluate(() => {
+        const root = document.querySelector("#write");
+        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = walk.nextNode())) if (n.data.includes("paragraph here")) break;
+        const i = n.data.indexOf("here");
+        const r = document.createRange();
+        r.setStart(n, i);
+        r.setEnd(n, i + 4);
+        const b = r.getBoundingClientRect();
+        return { x: b.left + 1, y: b.top + b.height / 2 };
+      });
+      const drop = (files) =>
+        im.evaluate(
+          ([files, pt]) => {
+            const dt = new DataTransfer();
+            for (const f of files)
+              dt.items.add(new File([new Uint8Array([5])], f.name, { type: f.type }));
+            const target = document.elementFromPoint(pt.x, pt.y);
+            const init = {
+              dataTransfer: dt,
+              clientX: pt.x,
+              clientY: pt.y,
+              bubbles: true,
+              cancelable: true,
+            };
+            const over = new DragEvent("dragover", init);
+            target.dispatchEvent(over);
+            const ev = new DragEvent("drop", init);
+            target.dispatchEvent(ev);
+            return { over: over.defaultPrevented, drop: ev.defaultPrevented };
+          },
+          [files, pt],
+        );
+      // A non-image file is left to the editor.
+      await drop([{ name: "notes.pdf", type: "application/pdf" }]);
+      await im.waitForTimeout(100);
+      assert.equal(await im.evaluate(() => window.images.length), 2);
+      assert.doesNotMatch(await docText(), /notes/);
+      const dropped = await drop([{ name: "drop.png", type: "image/png" }]);
+      assert.deepEqual(dropped, { over: true, drop: true });
+      await waitText(/Second paragraph !\[drop\]\(assets\/drop\.png\)here\./);
+      assert.equal(await im.evaluate(() => window.images[2].name), "drop.png");
+      // Insert → Image opens the picker and inserts every chosen image.
+      await im.evaluate(() => window.command("Image"));
+      await waitText(/!\[one\]\(assets\/one\.png\) !\[two\]\(assets\/two\.gif\)/);
+      assert.deepEqual(await im.evaluate(() => window.picks), ["/Trips/Trail planner.md"]);
+      assert.doesNotMatch(await docText(), /assets\/image\.png/);
+      // Source view: paste inserts the Markdown text.
+      await im.click('[title="Toggle Markdown"]');
+      await im.waitForSelector(".cm-content");
+      await im.click(".cm-content");
+      await im.keyboard.press("ControlOrMeta+End");
+      await paste([{ name: "raw shot.webp", type: "image/webp", bytes: [4] }]);
+      await im
+        .locator(".cm-content", { hasText: "![raw shot](assets/raw-shot.webp)" })
+        .waitFor();
+      await im.keyboard.press("ControlOrMeta+/");
+      await im.waitForSelector(".ProseMirror");
+      // Settings open: Insert → Image does nothing.
+      await im.evaluate(() => window.command("Settings…"));
+      await im.waitForSelector('[title="Close settings"]');
+      await im.evaluate(() => window.command("Image"));
+      await im.waitForTimeout(100);
+      assert.equal(await im.evaluate(() => window.picks.length), 1);
+      await im.click('[title="Close settings"]');
+      await im.waitForSelector(".ProseMirror");
+      // An untitled document asks to save first; cancelling picks nothing.
+      await im.evaluate(() => {
+        window.cancelSave = true;
+        window.command("New");
+      });
+      await im.waitForFunction(() => window.session?.docs.length === 2);
+      await im.waitForSelector(".ProseMirror");
+      await im.evaluate(() => window.command("Image"));
+      await im.waitForFunction(() => window.saved?.length === 1);
+      await im.waitForTimeout(100);
+      assert.equal(await im.evaluate(() => window.picks.length), 1);
+      assert.equal(
+        await im.evaluate(() => window.log.filter((x) => x === "pickImage").length),
+        1,
+      );
+      await im.close();
+    }
     console.log("Renderer passed");
   } catch (e) {
     console.log((await p.locator("body").innerText()).slice(0, 600));
