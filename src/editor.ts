@@ -13,6 +13,8 @@ export type Controller = {
   configure: (options: Pick<Options, "lines" | "wrap" | "spell">) => void;
   destroy: () => void;
   insert: (s: string) => void;
+  /** Inserts at the document position under the viewport point (x, y). */
+  insertAt: (s: string, x: number, y: number) => void;
   search: (q: string, step: number) => string;
   ready: () => Promise<unknown>;
 };
@@ -24,7 +26,6 @@ export const tasks: Record<string, string> = {
   "Bullet List": "- …",
   Quote: "> …",
   Link: "[…](https://example.com)",
-  Image: "![…](assets/image.png)",
   Table: "| Column | Value |\n| --- | --- |\n| … | 1 |",
   "Code Block": "```js\n…\n```",
   "Mermaid Diagram": "```mermaid\nflowchart LR\n A --> B\n```",

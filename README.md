@@ -27,7 +27,15 @@ Move the pointer to the top edge to reveal controls in full screen. Type a query
 
 To remove an entry from the sidebar, hover it and click ×, or focus it and press Delete. An open document closes as with Close Document, so unsaved changes still prompt you to save or discard. A file listed because a folder is open is hidden instead, and stays hidden (across restarts) until you reopen the folder or choose File → Show Hidden Files. Opening a hidden file directly shows it again.
 
-The rendered editor uses Milkdown and ProseMirror for common Markdown and GitHub-style extensions. Mermaid, KaTeX and Shiki load as needed. Double-click a formula, diagram or code block to edit its Markdown in CodeMirror. YAML frontmatter at the top of a file appears as a Frontmatter card and is kept as written; double-click it to edit in source view. Editing in rendered view can normalize whitespace and Markdown delimiters. For exact source formatting or MDX, use source view. Markus does not execute JSX. Pasted images are saved in an adjacent assets directory after the document has a file location.
+The rendered editor uses Milkdown and ProseMirror for common Markdown and GitHub-style extensions. Mermaid, KaTeX and Shiki load as needed. Double-click a formula, diagram or code block to edit its Markdown in CodeMirror. YAML frontmatter at the top of a file appears as a Frontmatter card and is kept as written; double-click it to edit in source view. Editing in rendered view can normalize whitespace and Markdown delimiters. For exact source formatting or MDX, use source view. Markus does not execute JSX. To add pictures, see [Images](#images).
+
+### Images
+
+There are four ways to add an image: paste a screenshot, paste an image file, drop an image file onto the document, or choose **Insert → Image** to pick one or more files. Markus copies each image into an `assets` folder next to the document, creating the folder if needed, and inserts a relative link such as `![lake view](assets/lake-view.jpg)` at the cursor (or where you drop it). An untitled document has no folder yet, so Markus asks you to save it first.
+
+Image files keep their format and their name, with spaces and symbols replaced by `-`; the alt text is the original name. Screenshots are saved as `image-YYYYMMDD-HHMMSS.png`. If a name is taken, Markus adds `-1`, `-2` and so on. It never replaces an existing file. Supported formats are PNG, JPEG, GIF, WebP, SVG, AVIF and BMP, up to 50 MB each.
+
+Whether pasting a file copied in Explorer or Finder works depends on the system. If it doesn't, drop the file or use Insert → Image.
 
 ### Document templates
 
@@ -53,7 +61,7 @@ A dot beside the filename means there are unsaved changes. Typing updates a reco
 
 To throw away unsaved edits without closing, choose File → Discard Changes or click the discard icon in the title bar or beside the document in the sidebar. A saved file returns to its last saved version (or reloads from disk if it changed there), and an unsaved draft is removed. Discarding asks for confirmation in the app (Discard or Cancel) and can't be undone.
 
-The recovery file is ordinary unencrypted JSON in the application data directory. It includes document paths, hidden sidebar paths, settings, unsaved text and its original baseline. Disabling typing recovery still allows session restoration on a normal close. Images pasted into a saved document are separate files and persist if you discard the draft.
+The recovery file is ordinary unencrypted JSON in the application data directory. It includes document paths, hidden sidebar paths, settings, unsaved text and its original baseline. Disabling typing recovery still allows session restoration on a normal close. Images added to a saved document are separate files and persist if you discard the draft.
 
 ## Appearance and integration
 

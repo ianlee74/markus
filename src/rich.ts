@@ -5,13 +5,15 @@ import {
   editorViewOptionsCtx,
   editorViewCtx,
   serializerCtx,
+  parserCtx,
 } from "@milkdown/kit/core";
+import { Slice } from "@milkdown/kit/prose/model";
 import { commonmark, inlineCodeAttr } from "@milkdown/kit/preset/commonmark";
 import { gfm } from "@milkdown/kit/preset/gfm";
 import { history } from "@milkdown/kit/plugin/history";
 import { clipboard } from "@milkdown/kit/plugin/clipboard";
 import { $remark, $nodeSchema, $prose, insert } from "@milkdown/kit/utils";
-import { Plugin } from "@milkdown/kit/prose/state";
+import { Plugin, TextSelection } from "@milkdown/kit/prose/state";
 import { splitFrontmatter } from "./model";
 import "@milkdown/kit/prose/view/style/prosemirror.css";
 import remarkMath from "remark-math";
@@ -207,6 +209,27 @@ export async function mount(
   clean = last = editor.ctx.get(serializerCtx)(view.state.doc);
   view.focus();
   let index = 0;
+  function insertText(s: string) {
+    const { from, to } = view.state.selection;
+    const md = s.replace(
+      "…",
+      () => view.state.doc.textBetween(from, to) || "text",
+    );
+    const inline = !s.includes("\n");
+    // Milkdown's inline insert round-trips through the DOM, which copies an
+    // image's alt text into its title. Insert a lone paragraph's inline
+    // content directly instead.
+    const doc = inline ? editor.ctx.get(parserCtx)(md) : null;
+    const only = doc?.childCount === 1 ? doc.firstChild : null;
+    if (only?.type.name === "paragraph" && only.content.size)
+      view.dispatch(
+        view.state.tr
+          .replaceSelection(new Slice(only.content, 0, 0))
+          .scrollIntoView(),
+      );
+    else editor.action(insert(md, inline));
+    view.focus();
+  }
   return {
     focus: () => view.focus(),
     configure({ spell }) {
@@ -225,15 +248,16 @@ export async function mount(
       void editor.destroy();
     },
     ready: () => visual.ready(),
-    insert(s) {
-      const { from, to } = view.state.selection;
-      editor.action(
-        insert(
-          s.replace("…", () => view.state.doc.textBetween(from, to) || "text"),
-          !s.includes("\n"),
-        ),
-      );
-      view.focus();
+    insert: insertText,
+    insertAt(s, x, y) {
+      const pos = view.posAtCoords({ left: x, top: y });
+      if (pos)
+        view.dispatch(
+          view.state.tr.setSelection(
+            TextSelection.near(view.state.doc.resolve(pos.pos)),
+          ),
+        );
+      insertText(s);
     },
     search(q, step) {
       CSS.highlights.clear();

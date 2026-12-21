@@ -507,6 +507,7 @@ async function command(cmd: string, args: string[] = []) {
         "Discard Changes",
         "Show Hidden Files",
         "Save As Template…",
+        "Image",
       ].includes(cmd)
     )
       return;
@@ -551,6 +552,8 @@ async function command(cmd: string, args: string[] = []) {
       return save(cmd !== "Save");
     case "Save As Template…":
       return saveAsTemplate(d);
+    case "Image":
+      return pickImages();
     case "Find":
       return find();
     case "Toggle Markdown":
@@ -688,27 +691,109 @@ window.addEventListener(
   },
   { capture: true, passive: false },
 );
+// Keep in step with IMAGE_EXTENSIONS in desktop/images.ts.
+const imageExt = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
+const isImage = (f: File) => f.type.startsWith("image/") || imageExt.test(f.name);
+type Added = { src: string; alt: string };
+const links = (list: Added[]) =>
+  list.map((i) => "![" + i.alt + "](" + i.src + ")").join(" ");
+// Untitled documents have no folder for assets yet, so save them first.
+async function savedDoc() {
+  const d = current();
+  if (!d.path && !(await save())) return;
+  return d.path ? d : undefined;
+}
+async function pngBytes(file: File) {
+  if (file.type === "image/png") return file.arrayBuffer();
+  const bmp = await createImageBitmap(file),
+    canvas = document.createElement("canvas");
+  canvas.width = bmp.width;
+  canvas.height = bmp.height;
+  canvas.getContext("2d")!.drawImage(bmp, 0, 0);
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(Error("The image is empty.")))),
+  );
+  return blob.arrayBuffer();
+}
+async function addImages(
+  items: { file: File; bitmap: boolean }[],
+  at?: { x: number; y: number },
+) {
+  if (settings || !ctl) return;
+  const d = await savedDoc();
+  if (!d) return;
+  const added: Added[] = [];
+  let problem: unknown;
+  try {
+    for (const { file, bitmap } of items)
+      added.push(
+        await call(
+          "image",
+          d.path,
+          bitmap ? await pngBytes(file) : await file.arrayBuffer(),
+          bitmap ? "" : file.name,
+        ),
+      );
+  } catch (e) {
+    problem = e;
+  }
+  if (added.length && d === current() && ctl) {
+    if (at) ctl.insertAt(links(added), at.x, at.y);
+    else ctl.insert(links(added));
+  }
+  if (problem) fail(reason(problem));
+}
+async function pickImages() {
+  if (!ctl) return;
+  try {
+    const d = await savedDoc();
+    if (!d) return;
+    const list: Added[] = await call("pickImage", d.path);
+    if (list.length && d === current()) ctl?.insert(links(list));
+  } catch (e) {
+    fail(reason(e));
+  }
+}
 window.addEventListener(
   "paste",
-  async (e) => {
-    const img = Array.from(e.clipboardData?.files || []).find((f) =>
-      f.type.startsWith("image/"),
-    );
-    if (!img || settings || !ctl) return;
+  (e) => {
+    const files = Array.from(e.clipboardData?.files || []).filter(isImage);
+    if (!files.length || settings || !ctl) return;
     e.preventDefault();
     e.stopPropagation();
-    const d = current();
-    if (!d.path && !(await save())) return;
-    const bmp = await createImageBitmap(img),
-      canvas = document.createElement("canvas");
-    canvas.width = bmp.width;
-    canvas.height = bmp.height;
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0);
-    const blob = await new Promise<Blob>((resolve) =>
-      canvas.toBlob((b) => resolve(b!)),
+    // Chromium names a raw clipboard bitmap "image.png".
+    const bitmap =
+      files.length === 1 &&
+      files[0].name === "image.png" &&
+      files[0].type === "image/png";
+    void addImages(files.map((file) => ({ file, bitmap })));
+  },
+  true,
+);
+const overEditor = (t: EventTarget | null) =>
+  !!(t as Element | null)?.closest?.("#write, #source");
+window.addEventListener(
+  "dragover",
+  (e) => {
+    if (!e.dataTransfer?.types.includes("Files") || !overEditor(e.target))
+      return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  },
+  true,
+);
+window.addEventListener(
+  "drop",
+  (e) => {
+    if (settings || !ctl || !overEditor(e.target)) return;
+    const files = Array.from(e.dataTransfer?.files || []).filter(isImage);
+    if (!files.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void addImages(
+      files.map((file) => ({ file, bitmap: false })),
+      { x: e.clientX, y: e.clientY },
     );
-    const p = await call("image", d.path, await blob.arrayBuffer());
-    if (d === current()) ctl?.insert("![Image](" + p + ")");
   },
   true,
 );

@@ -18,6 +18,7 @@ import { atomic, restore, snapshot, read, scan } from "./files";
 import { scheduleChecks } from "./schedule";
 import { decide, pick, compose, RELEASES_URL, type Release } from "./notes";
 import { installTheme, listThemes, themeResponse } from "./themes";
+import { IMAGE_EXTENSIONS, MAX_IMAGE_BYTES, saveImage } from "./images";
 import {
   listTemplates,
   readTemplate,
@@ -404,13 +405,29 @@ ipcMain.handle("action", async (ev, action: string, a, b, c) => {
       allowed.add(p);
       return { path: p, time: fs.statSync(p).mtimeMs };
     }
-    case "image": {
+    case "image":
       check(a);
-      const dir = path.join(path.dirname(a), "assets");
-      fs.mkdirSync(dir, { recursive: true });
-      const file = randomUUID() + ".png";
-      fs.writeFileSync(path.join(dir, file), Buffer.from(b), { flag: "wx" });
-      return "assets/" + file;
+      return saveImage(
+        a,
+        Buffer.from(b),
+        typeof c === "string" ? path.basename(c) : "",
+      );
+    case "pickImage": {
+      check(a);
+      const r = await dialog.showOpenDialog(win, {
+        title: "Insert Image",
+        properties: ["openFile", "multiSelections"],
+        filters: [{ name: "Images", extensions: IMAGE_EXTENSIONS }],
+      });
+      if (r.canceled || !r.filePaths.length) return [];
+      // Chosen images are copied, never opened, so they don't join `allowed`.
+      const added: { src: string; alt: string }[] = [];
+      for (const p of r.filePaths) {
+        if (fs.statSync(p).size > MAX_IMAGE_BYTES)
+          throw Error("Images must be 50 MB or smaller.");
+        added.push(saveImage(a, fs.readFileSync(p), path.basename(p)));
+      }
+      return added;
     }
     case "export": {
       if (a === "Print") {
@@ -516,7 +533,7 @@ else {
         dir = assetRoots.get(u.hostname);
       if (
         dir &&
-        /\.(png|gif|jpe?g|webp|svg|avif|woff2?|ttf|otf)$/i.test(u.pathname)
+        /\.(png|gif|jpe?g|webp|svg|avif|bmp|woff2?|ttf|otf)$/i.test(u.pathname)
       ) {
         const file = path.resolve(dir, decodeURIComponent(u.pathname.slice(1)));
         if (

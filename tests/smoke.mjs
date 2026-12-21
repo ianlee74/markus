@@ -163,6 +163,85 @@ await launch([file], async (p, app) => {
   assert.equal(await p.locator("aside").count(), 0);
   assert.equal(await p.locator(".shell.full").count(), 0);
 });
+// Images (#46): paste, Insert → Image and name collisions, on real files.
+{
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const gif = path.join(home, "trail sign.gif");
+  fs.writeFileSync(
+    gif,
+    Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+  );
+  const assets = path.join(dir, "assets");
+  assert.equal(fs.existsSync(assets), false);
+  const appear = async (f) => {
+    for (let i = 0; i < 100 && !fs.existsSync(f); i++)
+      await new Promise((r) => setTimeout(r, 50));
+    assert.ok(fs.existsSync(f), f);
+  };
+  await launch([file], async (p, app) => {
+    const toggle = async (sel) => {
+      await p.click('[title="Toggle Markdown"]');
+      await p.waitForSelector(sel);
+    };
+    if (await p.locator(".cm-content").count()) await toggle(".ProseMirror");
+    await p.click(".ProseMirror h1");
+    await p.keyboard.press(
+      process.platform === "darwin" ? "Meta+ArrowRight" : "End",
+    );
+    const paste = () =>
+      p.evaluate((bytes) => {
+        const dt = new DataTransfer();
+        dt.items.add(
+          new File([new Uint8Array(bytes)], "ridge map.png", { type: "image/png" }),
+        );
+        document.activeElement.dispatchEvent(
+          new ClipboardEvent("paste", {
+            clipboardData: dt,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }, [...png]);
+    await paste();
+    const first = path.join(assets, "ridge-map.png");
+    await appear(first);
+    assert.ok(fs.readFileSync(first).equals(png), "pasted bytes kept");
+    await p.waitForFunction(() =>
+      [...document.querySelectorAll("#write img")].some(
+        (i) =>
+          i.src.startsWith("markasset://") &&
+          i.src.endsWith("/assets/ridge-map.png") &&
+          i.complete &&
+          i.naturalWidth > 0,
+      ),
+    );
+    // Insert → Image copies the chosen file without reading it in the renderer.
+    await app.evaluate(({ dialog }, gif) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [gif] });
+    }, gif);
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.send("command", "Image"),
+    );
+    const copied = path.join(assets, "trail-sign.gif");
+    await appear(copied);
+    assert.ok(fs.readFileSync(copied).equals(fs.readFileSync(gif)));
+    // A second paste never replaces the first file.
+    await paste();
+    await appear(path.join(assets, "ridge-map-1.png"));
+    assert.ok(fs.readFileSync(first).equals(png), "first file unchanged");
+    await toggle(".cm-content");
+    await p
+      .locator(".cm-content", { hasText: "![ridge map](assets/ridge-map.png)" })
+      .waitFor();
+    const source = await p.locator(".cm-content").innerText();
+    assert.match(source, /!\[trail sign\]\(assets\/trail-sign\.gif\)/);
+    assert.match(source, /!\[ridge map\]\(assets\/ridge-map-1\.png\)/);
+    await toggle(".ProseMirror");
+  });
+}
 {
   const version = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
   const marker = "NOTESMARKER" + Date.now();
