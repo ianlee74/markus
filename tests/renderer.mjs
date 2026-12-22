@@ -1721,6 +1721,8 @@ try {
       await sp.keyboard.press("ControlOrMeta+a");
       await sp.waitForFunction((w) => getSelection().toString().includes(w), last);
       assert.equal((await activeRow()).text, last);
+      // CodeMirror draws neither the selection nor the caret itself.
+      assert.equal(await sp.locator(".cm-selectionLayer, .cm-cursorLayer").count(), 0);
       const lastRow = await wordColor(last),
         earlierRow = await wordColor(word);
       assert.ok(same(lastRow, earlierRow), `rows ${lastRow} and ${earlierRow}`);
