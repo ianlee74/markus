@@ -1573,6 +1573,184 @@ try {
       );
       await im.close();
     }
+    {
+      // Selection highlight (#48): the code view's selection is visible on the
+      // active row and matches the rendered view, on a clean page.
+      const sp = await browser.newPage({ viewport: { width: 1200, height: 780 } });
+      sp.on("pageerror", console.error);
+      sp.setDefaultTimeout(5000);
+      await sp.addInitScript(() => {
+        const text =
+          "Firstmountainword\n\nSecondwaterfallword\n\nThirdwildernessword";
+        window.markus = {
+          mac: navigator.platform.startsWith("Mac"),
+          listen: (f) => (window.command = f),
+          persist: () => "",
+          call: async (a) => {
+            if (a === "start")
+              return {
+                s: {
+                  docs: [
+                    { id: "1", path: "/Trips/Words.md", time: 1, text, base: text, raw: false },
+                  ],
+                  active: "1",
+                  root: "",
+                  theme: sessionStorage.theme || "Midnight",
+                },
+                themes: [
+                  { id: "zip-Pick", packageId: "pick", name: "Pick", url: "/pick.css" },
+                ],
+                files: [],
+              };
+            if (a === "scan") return [];
+            if (a === "read") return { text, time: 1 };
+            if (a === "base") return "markasset://test/";
+          },
+        };
+      });
+      await sp.route("**/pick.css", (route) =>
+        route.fulfill({
+          contentType: "text/css",
+          body: ":root { --bg-color: #dedee0; --text-color: #4b4b4e; } ::selection { background: rgb(200, 40, 40) }",
+        }),
+      );
+      await sp.goto(server.resolvedUrls.local[0]);
+      const openTheme = async (theme) => {
+        await sp.evaluate((t) => (sessionStorage.theme = t), theme);
+        await sp.reload();
+        await sp.waitForSelector(`html[data-theme="${theme}"] .ProseMirror`);
+        if (theme.startsWith("zip-"))
+          await sp.waitForFunction(
+            () =>
+              getComputedStyle(document.querySelector(".shell")).backgroundColor ===
+              "rgb(222, 222, 224)",
+          );
+      };
+      const wordBox = (word) =>
+        sp.evaluate((word) => {
+          const root = document.querySelector(".cm-content, #write");
+          const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          let n;
+          while ((n = walk.nextNode())) {
+            const i = n.data.indexOf(word);
+            if (i < 0) continue;
+            const r = document.createRange();
+            r.setStart(n, i);
+            r.setEnd(n, i + word.length);
+            const b = r.getBoundingClientRect();
+            return { x: b.left, y: b.top, width: b.width, height: b.height };
+          }
+          throw Error("no word " + word);
+        }, word);
+      // The color painted behind a word: the most common pixel in its box.
+      // Computed styles would miss a selection that something else covers.
+      const wordColor = async (word) => {
+        const png = await sp.screenshot({ clip: await wordBox(word) });
+        return sp.evaluate(async (b64) => {
+          const img = new Image();
+          img.src = "data:image/png;base64," + b64;
+          await img.decode();
+          const c = document.createElement("canvas");
+          c.width = img.width;
+          c.height = img.height;
+          const g = c.getContext("2d");
+          g.drawImage(img, 0, 0);
+          const px = g.getImageData(0, 0, c.width, c.height).data;
+          const seen = {};
+          for (let i = 0; i < px.length; i += 4) {
+            const k = px[i] + "," + px[i + 1] + "," + px[i + 2];
+            seen[k] = (seen[k] || 0) + 1;
+          }
+          return Object.entries(seen)
+            .sort((a, b) => b[1] - a[1])[0][0]
+            .split(",")
+            .map(Number);
+        }, png.toString("base64"));
+      };
+      const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 2);
+      const middle = async (word) => {
+        const b = await wordBox(word);
+        return [b.x + b.width / 2, b.y + b.height / 2];
+      };
+      const selectWord = async (word) => {
+        await sp.mouse.dblclick(...(await middle(word)));
+        await sp.waitForFunction((w) => getSelection().toString().trim() === w, word);
+      };
+      // A theme variable as [r, g, b].
+      const themeColor = (name) =>
+        sp.evaluate((name) => {
+          const el = document.createElement("i");
+          el.style.color = `var(${name})`;
+          document.body.append(el);
+          const c = getComputedStyle(el).color;
+          el.remove();
+          return c.match(/[\d.]+/g).map(Number);
+        }, name);
+      const activeRow = () =>
+        sp.evaluate(() => {
+          const el = document.querySelector(".cm-activeLine");
+          const c = getComputedStyle(el).backgroundColor;
+          return { text: el.textContent, background: c.match(/[\d.]+/g).map(Number) };
+        });
+      const word = "Secondwaterfallword",
+        last = "Thirdwildernessword";
+      // Select a word in each view: it must show, and look the same in both.
+      const bothViews = async (theme) => {
+        await openTheme(theme);
+        await selectWord(word);
+        const rendered = await wordColor(word);
+        await sp.click('[title="Toggle Markdown"]');
+        await sp.waitForSelector(".cm-content");
+        const sel = await themeColor("--sel");
+        await sp.mouse.click(...(await middle(word)));
+        const caret = await wordColor(word);
+        assert.ok(same(caret, sel), `${theme}: caret row is ${caret}, not --sel ${sel}`);
+        await selectWord(word);
+        const raw = await wordColor(word);
+        assert.ok(!same(raw, sel), `${theme}: selection has the row's color ${raw}`);
+        assert.ok(
+          same(raw, rendered),
+          `${theme}: code view ${raw}, rendered view ${rendered}`,
+        );
+        return raw;
+      };
+      let native;
+      for (const theme of ["Midnight", "Sage", "Graphite", "Espresso", "Paper"])
+        native = await bothViews(theme);
+      // Still in Paper's code view. Select all: every row is painted alike.
+      await sp.keyboard.press("ControlOrMeta+a");
+      await sp.waitForFunction((w) => getSelection().toString().includes(w), last);
+      assert.equal((await activeRow()).text, last);
+      const lastRow = await wordColor(last),
+        earlierRow = await wordColor(word);
+      assert.ok(same(lastRow, earlierRow), `rows ${lastRow} and ${earlierRow}`);
+      assert.ok(same(lastRow, native), `select all ${lastRow}, one word ${native}`);
+      // Collapsing the selection brings the row highlight back.
+      const sel = await themeColor("--sel");
+      await sp.keyboard.press("ArrowRight");
+      await sp.waitForFunction(() => getSelection().isCollapsed);
+      assert.deepEqual(await activeRow(), { text: last, background: sel });
+      // The caret is the native one, in the theme's accent.
+      assert.deepEqual(
+        await sp.evaluate(() =>
+          getComputedStyle(document.querySelector(".cm-content"))
+            .caretColor.match(/[\d.]+/g)
+            .map(Number),
+        ),
+        await themeColor("--accent"),
+      );
+      // Search: the current match's row stays highlighted while the box has focus.
+      await sp.keyboard.press("ControlOrMeta+f");
+      await sp.fill("#find", word);
+      await sp.press("#find", "Enter");
+      await sp.waitForSelector(".cm-content .found");
+      assert.equal(await sp.evaluate(() => document.activeElement.id), "find");
+      assert.deepEqual(await activeRow(), { text: word, background: sel });
+      // An imported theme's ::selection colors both views.
+      const themed = await bothViews("zip-Pick");
+      assert.ok(!same(themed, native), `imported theme selection ${themed}`);
+      await sp.close();
+    }
     console.log("Renderer passed");
   } catch (e) {
     console.log((await p.locator("body").innerText()).slice(0, 600));

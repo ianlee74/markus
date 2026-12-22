@@ -474,12 +474,13 @@ article > #write {
 .cm-editor.cm-focused {
   outline: none;
 }
-.cm-editor .cm-activeLine,
-.cm-editor.cm-focused .cm-selectionBackground {
+.cm-editor .cm-activeLine {
   background: var(--sel);
 }
-.cm-editor .cm-cursor {
-  border-color: var(--accent);
+/* Selection colors can be translucent, so the row steps aside for them. It
+   stays while the search box has focus, to mark the current match. */
+.cm-editor.cm-focused.has-selection .cm-activeLine {
+  background: transparent;
 }
 mark,
 .found {

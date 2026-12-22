@@ -1,9 +1,9 @@
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 
-// A non-fallback highlighter replaces minimalSetup's defaultHighlightStyle,
-// whose colors are hard-coded for light themes. Colors here come from theme
-// CSS variables (--syntax-*), so theme switches need no reconfiguration.
+// Markus defines its own style because CodeMirror's defaultHighlightStyle has
+// colors hard-coded for light themes. Colors here come from theme CSS
+// variables (--syntax-*), so theme switches need no reconfiguration.
 export const markdownHighlight = syntaxHighlighting(
   HighlightStyle.define([
     { tag: tags.processingInstruction, color: "var(--syntax-mark)" },

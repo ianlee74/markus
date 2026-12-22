@@ -1,6 +1,16 @@
-import { EditorView, minimalSetup } from "codemirror";
-import { lineNumbers, highlightActiveLine, keymap } from "@codemirror/view";
-import { indentWithTab } from "@codemirror/commands";
+import { EditorView } from "codemirror";
+import {
+  lineNumbers,
+  highlightActiveLine,
+  highlightSpecialChars,
+  keymap,
+} from "@codemirror/view";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+} from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { Decoration } from "@codemirror/view";
 import { Compartment, StateEffect, StateField, Text } from "@codemirror/state";
@@ -41,7 +51,16 @@ export function mount(parent: HTMLElement, o: Options): Controller {
     doc: Text.of(o.text.split(/\r?\n/)),
     parent,
     extensions: [
-      minimalSetup,
+      // minimalSetup without drawSelection(): the native selection matches the
+      // rendered view, and the active row can't cover it.
+      highlightSpecialChars(),
+      history(),
+      keymap.of([...defaultKeymap, ...historyKeymap]),
+      EditorView.editorAttributes.compute(
+        ["selection"],
+        (state): Record<string, string> =>
+          state.selection.main.empty ? {} : { class: "has-selection" },
+      ),
       keymap.of([indentWithTab]),
       markdown(),
       markdownHighlight,
